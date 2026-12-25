@@ -18,6 +18,7 @@
     arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'
   };
   const icon = name => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || '') + '</svg>';
+  const assetUrl = value => /^https?:\/\//i.test(String(value || '')) ? String(value) : new URL(String(value || '').replace(/^\/+/,''), new URL('.', location.href)).href;
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const clone = value => JSON.parse(JSON.stringify(value));
   const schedule = window.SkillPointSchedule;
@@ -293,7 +294,7 @@
       const instructorSummary = schedule.usesPriority(c) ?
         'Main: ' + instructor(priority.main) + (priority.substitutes.length ? ' · ' + priority.substitutes.length + ' substitutes' : '') :
         instructorNames(confirmed);
-      return '<article class="item-row"><img class="thumb" src="/' + esc(c.image || 'assets/computer.jpg') + '" alt="">' +
+      return '<article class="item-row"><img class="thumb" src="' + esc(assetUrl(c.image || 'assets/computer.jpg')) + '" alt="">' +
         '<div class="row-main"><h3>' + esc(c.name) + '</h3><p>' + esc(c.category) + ' · ' + esc(instructorSummary) +
         ' · ' + (count ? count + ' scheduled shift' + (count === 1 ? '' : 's') : c.shifts.length ? 'Schedule TBA' : 'No shifts') + '</p><div class="tags">' +
         (state.site.site.featuredCourses.includes(c.id) ? tag('Featured') : '') +
@@ -314,7 +315,7 @@
     return pageHead('Teaching team','Faculty','Manage instructor profiles and assign them to courses or shifts.',
       button('Add instructor','add-person','','btn-primary','plus')) +
       (state.site.faculty.length ? '<div class="people-grid">' + state.site.faculty.map(p =>
-        '<article class="person-card">' + (p.image ? '<img src="/' + esc(p.image) + '" alt="">' : '') +
+        '<article class="person-card">' + (p.image ? '<img src="' + esc(assetUrl(p.image)) + '" alt="">' : '') +
         '<h3>' + esc(p.name) + '</h3><p>' + esc(p.subject) + '</p><p>' +
         esc(availabilityText(p)) +
         '</p><p>' + esc(state.site.courses.filter(c => assignedToCourse(c,p.id)).map(c => c.name).join(', ') || 'No courses assigned') + '</p><div class="actions">' +
@@ -397,7 +398,7 @@
   function mediaPicker(label,name,value) {
     const files = [...new Set([value,...state.media].filter(Boolean))];
     return '<div class="field"><span class="field-label">' + esc(label) + '</span><div class="media-picker">' +
-      (value ? '<img class="media-preview" src="/' + esc(value) + '" alt="">' : '<img class="media-preview" alt="" hidden>') +
+      (value ? '<img class="media-preview" src="' + esc(assetUrl(value)) + '" alt="">' : '<img class="media-preview" alt="" hidden>') +
       '<select name="' + esc(name) + '" data-media-select aria-label="' + esc(label) + '"><option value="">No image</option>' +
       files.map(f => '<option value="' + esc(f) + '"' + (f === value ? ' selected' : '') + '>' + esc(f.split('/').pop()) + '</option>').join('') +
       '</select><label class="upload">' + icon('upload') + ' Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload></label>' +
@@ -764,7 +765,7 @@
       const select = picker.querySelector('select');
       select.add(new Option(file.name,result.path,true,true));
       const image = picker.querySelector('img');
-      image.src = result.path.startsWith('http') ? result.path : '/' + result.path;
+      image.src = assetUrl(result.path);
       image.hidden = false;
       const settings = input.closest('#settings-form');
       if (settings) state.settingsDraft = readSettings(settings);
@@ -879,7 +880,7 @@
     if (el.matches('[data-media-select]')) {
       const image = el.closest('.media-picker').querySelector('img');
       image.hidden = !el.value;
-      if (el.value) image.src = el.value.startsWith('http') ? el.value : '/' + el.value;
+      if (el.value) image.src = assetUrl(el.value);
     }
     if (el.id === 'app-filter') {
       state.appFilter = el.value;

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <meta name="darkreader-lock">
+  <meta name="theme-color" content="#fdfbf4">
+  <meta name="description" content="Explore practical courses, meet instructors, compare class shifts, and apply to Skill Point Institute.">
+  <title>Skill Point Institute | Learn skills. Shape your future.</title>
+  <link rel="icon" href="assets/skill-point-mark-yellow.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site-config.js"></script>
+  <script src="catalog.js" defer></script>
+  <script src="assets/class-schedule.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner container">
+      <a class="brand" href="#home" aria-label="Skill Point Institute home">
+        <img class="brand-mark" src="assets/skill-point-mark-yellow.png" alt="">
+        <span class="brand-name">SKILL <span>POINT</span><small>INSTITUTE</small></span>
+      </a>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
+        <a href="#home" data-route="home">Home</a>
+        <a href="#courses" data-route="courses">Courses</a>
+        <a href="#schedule" data-route="schedule">Class Schedule</a>
+        <a href="#faculty" data-route="faculty">Faculty</a>
+        <a href="#contact" data-route="contact">Contact</a>
+      </nav>
+      <div class="header-actions">
+        <button class="button button-dark header-apply" type="button" data-action="apply" aria-label="Apply for admission">
+          <span class="apply-label">Apply for admission</span><span class="apply-short">Apply</span> <span data-icon="arrow-up-right"></span>
+        </button>
+        <button class="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-nav" data-action="menu"><span data-icon="menu"></span></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a href="#home" class="footer-brand" aria-label="Skill Point Institute home"><img src="assets/skill-point-logo-yellow.png" alt="Skill Point Institute"></a>
+      <p id="footer-text">Practical learning for your next step.</p>
+      <div class="footer-links"><a href="#courses">Courses</a><a href="#schedule">Schedule</a><a href="#contact">Contact</a></div>
+    </div>
+    <div class="container footer-contact" id="footer-contact"></div>
+    <div class="container footer-bottom">© <span id="year"></span> <span id="footer-name">Skill Point Institute</span></div>
+  </footer>
+  <dialog id="course-dialog" class="dialog course-dialog" aria-labelledby="course-dialog-title"></dialog>
+  <dialog id="admission-dialog" class="dialog admission-dialog" aria-labelledby="admission-title"></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

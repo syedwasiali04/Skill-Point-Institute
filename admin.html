@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <meta name="darkreader-lock">
+  <title>Admin dashboard | Skill Point Institute</title>
+  <link rel="icon" href="assets/skill-point-mark-yellow.png" type="image/png">
+  <link rel="stylesheet" href="admin.css">
+  <script src="site-config.js"></script>
+  <style>[hidden]{display:none!important}</style>
+  <script src="assets/class-schedule.js" defer></script>
+  <script src="admin.js" defer></script>
+</head>
+<body>
+  <section id="login-panel" style="max-width:420px;margin:12vh auto;padding:32px;background:#fff;border-radius:16px" hidden>
+    <h1>Admin sign in</h1><form id="login-form"><label>Email <input name="email" type="email" autocomplete="username" required></label><br><br><label>Password <input name="password" type="password" autocomplete="current-password" required></label><br><br><button type="submit">Sign in</button><p id="login-error" role="alert"></p></form>
+  </section>
+  <a class="skip" href="#workspace">Skip to dashboard</a>
+  <div class="admin-shell" id="admin-shell" hidden>
+    <aside class="sidebar">
+      <a class="admin-brand" href="#overview" aria-label="Skill Point dashboard home">
+        <img src="/assets/skill-point-mark-yellow.png" alt="">
+        <span><strong id="brand-name">Skill Point</strong><small>ADMIN WORKSPACE</small></span>
+      </a>
+      <div class="side-label">MANAGEMENT</div>
+      <nav class="side-nav" aria-label="Dashboard sections">
+        <a href="#overview" data-view="overview"><span data-icon="overview"></span> Overview</a>
+        <a href="#courses" data-view="courses"><span data-icon="book"></span> Courses & shifts</a>
+        <a href="#faculty" data-view="faculty"><span data-icon="users"></span> Faculty</a>
+        <a href="#applications" data-view="applications"><span data-icon="clipboard"></span> Admissions <b id="pending-badge" hidden></b></a>
+        <a href="#photos" data-view="photos"><span data-icon="image"></span> Homepage slides</a>
+        <a href="#settings" data-view="settings"><span data-icon="settings"></span> Website settings</a>
+      </nav>
+      <div class="side-bottom"><span class="status-dot"></span> Local admin workspace</div>
+    </aside>
+    <div class="admin-main">
+      <header class="topbar">
+        <div class="crumb"><span>Dashboard</span><span aria-hidden="true">/</span><strong id="crumb-current">Overview</strong></div>
+        <a class="preview-link" href="./" target="_blank" rel="noopener">View website <span data-icon="external"></span></a>
+      </header>
+      <main id="workspace" tabindex="-1"><div class="loading">Loading dashboard…</div></main>
+    </div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

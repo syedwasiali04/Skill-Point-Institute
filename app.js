@@ -1,0 +1,544 @@
+(() => {
+  'use strict';
+  const data = window.INSTITUTE_DATA;
+  const site = data.site;
+  const schedule = window.SkillPointSchedule;
+  const assignments = schedule.resolveAssignments(data);
+  const main = document.querySelector('#main');
+  const courseDialog = document.querySelector('#course-dialog');
+  const admissionDialog = document.querySelector('#admission-dialog');
+  const nav = document.querySelector('#primary-nav');
+  const paths = {
+    'arrow-right':'<path d="M4 12h15M13 6l6 6-6 6"/>',
+    'arrow-left':'<path d="M20 12H5m6-6-6 6 6 6"/>',
+    'arrow-up-right':'<path d="M7 17 17 7M8 7h9v9"/>',
+    'pause':'<path d="M9 5v14M15 5v14"/>',
+    'play':'<path d="m8 5 11 7-11 7z"/>',
+    'book':'<path d="M3 5.5c3.6-.9 6.5-.3 9 1.8 2.5-2.1 5.4-2.7 9-1.8v13c-3.6-.9-6.5-.3-9 1.8-2.5-2.1-5.4-2.7-9-1.8zM12 7.3v13"/>',
+    'layers':'<path d="m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+    'users':'<path d="M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 20v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    'teacher':'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2M16 5h5v9h-3"/>',
+    'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    'spark':'<path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2z"/>',
+    'calendar':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+    'menu':'<path d="M3 6h18M3 12h18M3 18h18"/>',
+    'close':'<path d="m6 6 12 12M18 6 6 18"/>',
+    'check':'<path d="m4 12 5 5L20 6"/>',
+    'image':'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 16-5-5L5 21"/>',
+    'pin':'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/>',
+    'phone':'<path d="M7 3h3l1.5 5-2.3 2a15 15 0 0 0 4.8 4.8l2-2.3 5 1.5v3c0 2-1.6 4-4 4C10 20 4 14 3 7c0-2 2-4 4-4z"/>',
+    'chat':'<path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.8-5A9 9 0 1 1 21 11z"/><path d="M8 11h8"/>',
+    'instagram':'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
+    'facebook':'<path d="M14 21v-8h3l.5-4H14V7c0-1.2.4-2 2-2h2V2.5a20 20 0 0 0-3-.3c-3.1 0-5 1.9-5 5.2V9H7v4h3v8"/>'
+  };
+  const icon = name => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || '') + '</svg>';
+  const ic = name => '<span data-icon="' + name + '">' + icon(name) + '</span>';
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const courseTeachers = course => Array.isArray(course.teachers) ? course.teachers : course.teacher ? [course.teacher] : [];
+  const shiftTeachers = (shift,course) => schedule.confirmedTeachers(shift,course,data,assignments);
+  const allCourseTeachers = course => [...new Set(course.shifts.flatMap(shift => shiftTeachers(shift,course)))];
+  const peopleFor = ids => ids.map(id => data.faculty.find(person => person.id === id)).filter(Boolean);
+  const teacherNames = ids => peopleFor(ids).map(person => person.name).join(', ') || 'To be announced';
+  function shiftInstructorNames(shift,course) {
+    const ids = shiftTeachers(shift,course);
+    const main = schedule.priority(course).main;
+    return peopleFor(ids).map(person => person.name +
+      (schedule.usesPriority(course) && person.id !== main ? ' (substitute)' : '')).join(', ') || 'To be announced';
+  }
+  function clockLabel(value) {
+    if (!/^\d{2}:\d{2}$/.test(value || '')) return '';
+    const [hour,minute] = value.split(':').map(Number);
+    return (hour % 12 || 12) + ':' + String(minute).padStart(2,'0') + (hour < 12 ? ' AM' : ' PM');
+  }
+  function shiftTime(shift) {
+    if (shift.tba) return 'Shift to be announced';
+    if (!/^\d{2}:\d{2}$/.test(shift.start || '')) return shift.time || '';
+    const [hour,minute] = shift.start.split(':').map(Number);
+    const end = (hour * 60 + minute + (site.operations?.classMinutes || 60)) % 1440;
+    const endClock = String(Math.floor(end / 60)).padStart(2,'0') + ':' + String(end % 60).padStart(2,'0');
+    return clockLabel(shift.start) + ' – ' + clockLabel(endClock);
+  }
+  const shiftLabel = shift => shiftTime(shift) || (/^Shift\s+\d+$/i.test(shift.name || '') ? 'Shift to be announced' : shift.name) || 'Shift to be announced';
+  function operationsInfo() {
+    const hours = site.operations;
+    if (!hours) return '';
+    const items = [
+      ['clock','Opening hours',[clockLabel(hours.opens),clockLabel(hours.closes)].filter(Boolean).join(' – ')],
+      ['calendar','Weekly schedule',hours.days || (hours.daysPerWeek ? hours.daysPerWeek + ' days a week' : 'Days to be announced')],
+      ['book','Class length',hours.classMinutes ? hours.classMinutes + ' minutes per class' : 'To be announced']
+    ];
+    return '<section class="operations-info" aria-label="Institute hours and class information">' +
+      items.map(([symbol,label,value]) => '<div class="operations-item">' + icon(symbol) + '<div><strong>' + esc(label) +
+        '</strong><span>' + esc(value) + '</span></div></div>').join('') +
+      '<p class="operations-note">Classes run on operating days. Check each course for its available shifts.</p></section>';
+  }
+  const courseFor = id => data.courses.find(course => course.id === id);
+  const totalFor = course => course.shifts.length && course.shifts.every(s => Number.isFinite(s.enrolled)) ? course.shifts.reduce((n, s) => n + s.enrolled, 0) : null;
+  const isFull = shift => Number.isFinite(shift.capacity) && Number.isFinite(shift.enrolled) && shift.enrolled >= shift.capacity;
+  const allShifts = data.courses.flatMap(course => course.shifts.map(shift => ({course, shift}))).sort(schedule.sortClasses);
+  const alphabeticalCourses = [...data.courses].sort(schedule.sortCourses);
+  const contact = data.contact;
+  const locationLabel = [contact.locationName,contact.address].filter(Boolean).join(', ');
+  const mapsUrl = contact.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(contact.mapsQuery || locationLabel);
+  const phoneUrl = 'tel:' + contact.phone.replace(/\D/g,'');
+  const whatsappUrl = 'https://wa.me/' + contact.whatsapp;
+  const slides = site.heroSlides;
+  const themeProperties = {ink:'--ink',accent:'--accent',gold:'--gold',paper:'--paper',cream:'--cream'};
+  Object.entries(themeProperties).forEach(([key,property]) => {
+    if (/^#[0-9a-f]{6}$/i.test(site.theme?.[key] || '')) document.documentElement.style.setProperty(property,site.theme[key]);
+  });
+  document.querySelector('.brand-mark').src = site.logoMark;
+  document.querySelector('.brand').setAttribute('aria-label',site.name + ' home');
+  document.querySelector('.brand-name').innerHTML = esc(site.brandLead) + ' <span>' + esc(site.brandAccent) + '</span><small>' + esc(site.brandSub) + '</small>';
+  document.querySelector('.footer-brand img').src = site.logoFull;
+  document.querySelector('.footer-brand img').alt = site.name;
+  document.querySelector('.footer-brand').setAttribute('aria-label',site.name + ' home');
+  document.querySelector('#footer-text').textContent = site.footerText;
+  document.querySelector('#footer-name').textContent = site.name;
+  document.querySelector('.header-apply').hidden = !site.admissionsOpen;
+  let slideIndex = 0;
+  let slideTimer;
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let slidesPaused = motionPreference.matches;
+  let currentRoute = '';
+  let serverAvailable = false;
+  let serverCheck = Promise.resolve();
+  let shareDraft = null;
+
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    serverCheck = fetch(window.SP_CONFIG.apiBase+'/api/status',{headers:{apikey:window.SP_CONFIG.publishableKey}}).then(r => r.ok ? r.json() : null)
+      .then(async status => {
+        serverAvailable = status?.service === 'skill-point-admissions';
+        if (!serverAvailable) return;
+        const response = await fetch(window.SP_CONFIG.apiBase+'/api/catalog',{headers:{apikey:window.SP_CONFIG.publishableKey}});
+        if (!response.ok) return;
+        const result = await response.json();
+        let changed = false;
+        for (const item of result.enrollment || []) {
+          const shift = courseFor(item.course)?.shifts.find(s => s.id === item.shift);
+          if (shift && shift.enrolled !== item.enrolled) { shift.enrolled = item.enrolled; changed = true; }
+        }
+        if (changed) renderRoute();
+      })
+      .catch(() => { serverAvailable = false; });
+  }
+
+  const eyebrow = (text, name = 'spark') => '<div class="eyebrow">' + icon(name) + esc(text) + '</div>';
+  const heading = (kicker, title, description, link) =>
+    '<div class="section-heading"><div>' + eyebrow(kicker) + '<h2>' + esc(title) + '</h2><p>' + esc(description) + '</p></div>' +
+    (link ? '<a class="text-link" href="#' + link[0] + '">' + esc(link[1]) + icon('arrow-right') + '</a>' : '') + '</div>';
+  const pageHeading = (kicker, title, description) =>
+    '<div class="page-heading">' + eyebrow(kicker) + '<h1>' + esc(title) + '</h1><p>' + esc(description) + '</p></div>';
+
+  function courseCard(course) {
+    const teachers = peopleFor(allCourseTeachers(course));
+    const teacher = teachers[0] || {};
+    const instructorLabel = teachers.length === 1 && schedule.usesPriority(course) && teacher.id !== schedule.priority(course).main ?
+      'Substitute instructor' : teachers.length > 1 ? 'Instructors' : 'Instructor';
+    const total = totalFor(course);
+    const shiftText = !course.shifts.length ? 'No shifts available' : course.shifts.some(s => s.tba) ? 'Schedule TBA' :
+      course.shifts.length + (course.shifts.length === 1 ? ' shift available' : ' shifts available');
+    return '<article class="course-card">' +
+      '<div class="course-image"><img src="' + esc(course.image) + '" alt="" loading="lazy"><span class="category-tag">' + esc(course.category) + '</span></div>' +
+      '<div class="course-body"><h3>' + esc(course.name) + '</h3><p>' + esc(course.description) + '</p>' +
+      '<div class="course-meta"><span class="meta-item">' + icon('clock') + esc(shiftText) + '</span>' +
+      (course.duration ? '<span class="meta-item">' + icon('calendar') + esc(course.duration) + '</span>' : '') +
+      (total === null ? '' : '<span class="meta-item">' + icon('users') + total + ' enrolled</span>') + '</div>' +
+      '<div class="card-bottom">' + (teacher.image ? '<img class="avatar" src="' + esc(teacher.image) + '" alt="" loading="lazy">' :
+        '<span class="avatar avatar-placeholder">' + icon('teacher') + '</span>') +
+      '<div><div class="teacher-label">' + instructorLabel + '</div><div class="teacher-name">' + esc(teacherNames(allCourseTeachers(course))) + '</div></div>' +
+      '<button class="round-link" type="button" data-course="' + esc(course.id) + '" aria-label="View ' + esc(course.name) + ' details">' + icon('arrow-right') + '</button></div></div></article>';
+  }
+  function facultyCard(person) {
+    return '<article class="faculty-card">' + (person.image ? '<img src="' + esc(person.image) + '" alt="" loading="lazy">' :
+      '<span class="avatar-placeholder">' + icon('teacher') + '</span>') + '<div><h3>' + esc(person.name) +
+      '</h3><p>' + esc(person.subject) + '</p>' +
+      (currentRoute === 'faculty' && person.bio ? '<p>' + esc(person.bio) + '</p>' : '') + '</div></article>';
+  }
+  function home() {
+    const show = key => site.sections?.[key] !== false;
+    const copy = site.homeCopy || {};
+    const confirmedShifts = allShifts.filter(item => !item.shift.tba);
+    const totals = data.courses.map(totalFor);
+    const stats = confirmedShifts.length ? [
+      ['book',data.courses.length,'Available courses'],
+      ['calendar',new Set(confirmedShifts.map(item => item.shift.start || item.shift.name)).size || 'TBA','Shifts'],
+      ['teacher',data.faculty.length || 'TBA','Instructors'],
+      ...(totals.includes(null) ? [] : [['users',totals.reduce((n,v) => n + v,0),'Enrolled students']])
+    ] : [
+      ['book',data.courses.length,'Available courses'],
+      ['layers',new Set(data.courses.map(c => c.category)).size,'Study areas'],
+      courseFor('sqa')?.formats?.length ? ['check',courseFor('sqa').formats.length,'SQA testing formats'] :
+        ['teacher',data.faculty.length || 'TBA','Instructors'],
+      ['phone','WhatsApp','Contact ' + site.shortName]
+    ];
+    return '<section class="hero"><div class="container hero-inner">' +
+      '<div class="hero-copy"><div class="eyebrow"><span class="eyebrow-line"></span>' + esc(site.heroEyebrow) + '</div>' +
+      '<h1>' + esc(site.heroTitle) + '<em>' + esc(site.heroHighlight) + '</em></h1>' +
+      '<p class="hero-description">' + esc(site.heroDescription) + '</p>' +
+      '<div class="button-row"><a class="button button-dark" href="#courses">Explore courses ' + icon('arrow-right') + '</a>' +
+      '<a class="button button-link" href="#schedule">View class schedule ' + icon('arrow-up-right') + '</a></div></div>' +
+      '<div class="hero-visual"><div class="hero-photo" id="hero-photo"></div></div></div></section>' +
+      '<section class="stats-band" aria-label="Institute at a glance"><div class="container stats-grid">' +
+      stats.map(([name,value,label]) => {
+        const contents = '<div class="stat-icon">' + icon(name) + '</div><div><div class="stat-value">' +
+          esc(value) + '</div><div class="stat-label">' + esc(label) + '</div></div>';
+        return name === 'phone' ? '<a class="stat" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + contents + '</a>' :
+          '<div class="stat">' + contents + '</div>';
+      }).join('') + '</div></section><div class="container">' + operationsInfo() + '</div>' +
+      (show('featured') ? '<section class="section"><div class="container">' +
+      heading('Our programs',copy.featuredTitle || 'Featured courses',copy.featuredDescription || 'Explore popular programs and find the right class for you.',['courses','View all courses']) +
+      '<div class="course-grid">' + site.featuredCourses.map(courseFor).filter(Boolean).map(courseCard).join('') + '</div></div></section>' : '') +
+      (show('faculty') ? '<section class="section"><div class="container">' +
+      heading('Our educators',copy.facultyTitle || 'Meet the faculty',copy.facultyDescription || 'Get to know the instructors who guide your learning.',['faculty','View all faculty']) +
+      (data.faculty.length ? '<div class="faculty-grid">' + data.faculty.slice(0,3).map(facultyCard).join('') + '</div>' :
+        '<div class="empty-state">Instructor profiles will be added when confirmed.</div>') + '</div></section>' : '') +
+      (show('admissionsBanner') && site.admissionsOpen ? '<section class="section"><div class="container"><div class="admission-banner"><div><h2>' + esc(copy.admissionsTitle || 'Ready to get started?') + '</h2>' +
+      '<p>' + esc(copy.admissionsDescription || 'Choose a course to submit your admission application.') + '</p></div>' +
+      '<button class="button button-dark" data-action="apply">Apply for admission ' + icon('arrow-right') + '</button></div></div></section>' : '') +
+      (show('contact') ? '<section class="section"><div class="container">' + heading('Get in touch',copy.contactTitle || 'Contact ' + site.shortName,copy.contactDescription || 'Call, message, or find us on Google Maps.',['contact','Contact details']) +
+      contactCards() + '</div></section>' : '');
+  }
+  function scheduleSlide() {
+    clearTimeout(slideTimer);
+    if (!document.querySelector('#hero-photo') || slides.length < 2 || slidesPaused || document.hidden) return;
+    slideTimer = setTimeout(() => {
+      slideIndex = (slideIndex + 1) % slides.length;
+      updateSlide();
+    }, Math.max(3,Math.min(30,Number(site.slideshowSeconds) || 6)) * 1000);
+  }
+  function updateSlide() {
+    const target = document.querySelector('#hero-photo');
+    if (!target) return;
+    if (!slides.length) {
+      target.innerHTML = '<div class="photo-caption"><span class="caption-icon">' + icon('image') + '</span><strong>' + esc(site.shortName) + '</strong></div>';
+      return;
+    }
+    if (!target.querySelector('.slide-image')) {
+      target.setAttribute('role','region');
+      target.setAttribute('aria-label','Homepage slideshow');
+      target.innerHTML = '<img class="slide-image" alt="">' +
+        '<div class="photo-caption"><span class="caption-icon">' + icon('users') + '</span><div><strong></strong><small></small></div></div>' +
+        (slides.length > 1 ? '<span class="slide-count" aria-hidden="true"></span>' : '');
+    }
+    const slide = slides[slideIndex];
+    const image = target.querySelector('.slide-image');
+    if (image.getAttribute('src') !== slide.image) {
+      image.src = slide.image;
+      image.classList.remove('slide-enter');
+      void image.offsetWidth;
+      image.classList.add('slide-enter');
+    }
+    image.alt = slide.alt || '';
+    target.querySelector('.photo-caption strong').textContent = slide.title;
+    target.querySelector('.photo-caption small').textContent = slide.caption;
+    if (target.querySelector('.slide-count')) {
+      target.querySelector('.slide-count').textContent = (slideIndex + 1) + ' / ' + slides.length;
+    }
+    scheduleSlide();
+  }
+  function coursesPage() {
+    const categories = [...new Set(data.courses.map(c => c.category))];
+    const shifts = [...new Set(allShifts.filter(item => !item.shift.tba).map(item => shiftLabel(item.shift)))];
+    const instructors = [...data.faculty].sort((a,b) => a.name.localeCompare(b.name));
+    return '<section class="page-area"><div class="container">' + pageHeading('Our programs','Course catalog','Search programs and compare instructors, class shifts, and enrollment.') +
+      '<div class="filter-bar"><div class="field"><label for="course-search">Search courses</label><input id="course-search" type="search" placeholder="Course or instructor"></div>' +
+      '<div class="field"><label for="category-filter">Category</label><select id="category-filter"><option value="">All categories</option>' +
+      categories.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="shift-filter">Shifts</label><select id="shift-filter"><option value="">All shifts</option>' +
+      shifts.map(s => '<option>' + esc(s) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="instructor-filter">Instructor</label><select id="instructor-filter"><option value="">All instructors</option>' +
+      instructors.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('') + '</select></div></div>' +
+      '<p class="result-count" id="course-count"></p><div class="course-grid" id="course-results"></div></div></section>';
+  }
+  function filterCourses() {
+    const search = document.querySelector('#course-search');
+    if (!search) return;
+    const query = search.value.trim().toLowerCase();
+    const category = document.querySelector('#category-filter').value;
+    const shift = document.querySelector('#shift-filter').value;
+    const instructor = document.querySelector('#instructor-filter').value;
+    const found = alphabeticalCourses.filter(c => (!query || (c.name + ' ' + c.description + ' ' + teacherNames(courseTeachers(c)) + ' ' +
+      c.shifts.map(s => teacherNames(shiftTeachers(s,c))).join(' ')).toLowerCase().includes(query)) &&
+      (!category || c.category === category) && (!shift || c.shifts.some(s => shiftLabel(s) === shift)) &&
+      (!instructor || c.shifts.some(s => (!shift || shiftLabel(s) === shift) && shiftTeachers(s,c).includes(instructor))));
+    document.querySelector('#course-count').textContent = found.length + (found.length === 1 ? ' course' : ' courses');
+    document.querySelector('#course-results').innerHTML = found.length ? found.map(courseCard).join('') : '<div class="empty-state">No courses match your filters. Try a different search.</div>';
+  }
+  function schedulePage() {
+    const shifts = [...new Set(allShifts.filter(item => !item.shift.tba).map(item => shiftLabel(item.shift)))];
+    return '<section class="page-area"><div class="container">' + pageHeading('Shifts','Class schedule','Compare days, instructors, and available places for each shift.') +
+      operationsInfo() +
+      '<div class="filter-bar"><div class="field"><label for="schedule-course">Course</label><select id="schedule-course"><option value="">All courses</option>' +
+      alphabeticalCourses.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="schedule-shift">Shifts</label><select id="schedule-shift"><option value="">All shifts</option>' +
+      shifts.map(s => '<option>' + esc(s) + '</option>').join('') + '</select></div></div>' +
+      '<div class="schedule-list" id="schedule-results"></div></div></section>';
+  }
+  function filterSchedule() {
+    const courseSelect = document.querySelector('#schedule-course');
+    if (!courseSelect) return;
+    const shift = document.querySelector('#schedule-shift').value;
+    const found = allShifts.filter(item => (!courseSelect.value || item.course.id === courseSelect.value) && (!shift || shiftLabel(item.shift) === shift));
+    document.querySelector('#schedule-results').innerHTML = found.length ? found.map(({course,shift},i) =>
+      (i === 0 || shiftLabel(found[i-1].shift) !== shiftLabel(shift) ? '<h2 class="schedule-time-heading">' + esc(shiftLabel(shift)) + '</h2>' : '') +
+      '<article class="schedule-row"><div><small>Course</small><h3>' + esc(course.name) + '</h3></div>' +
+      '<div><small>Shift</small><span>' + esc(shiftLabel(shift)) + '</span></div><div><small>Days</small><span>' +
+      (shift.tba ? 'To be announced' : esc(shift.days || 'Days to be announced')) + '</span></div>' +
+      '<div><small>Instructors</small><span>' + esc(shiftInstructorNames(shift,course)) + '</span>' +
+      (Number.isFinite(shift.enrolled) ? '<small>' + shift.enrolled + (Number.isFinite(shift.capacity) ? ' / ' + shift.capacity : '') + ' enrolled</small>' : '') + '</div>' +
+      '<button class="button button-outline" type="button" data-apply-course="' + esc(course.id) + '" data-shift-id="' + esc(shift.id) + '"' +
+      (isFull(shift) ? ' disabled' : '') + '>Apply ' + icon('arrow-right') + '</button></article>').join('') :
+      '<div class="empty-state">No class shifts are available for this selection.</div>';
+  }
+  function facultyPage() {
+    return '<section class="page-area faculty-full"><div class="container">' + pageHeading('Our educators','Faculty','Meet the instructors behind our courses.') +
+      (data.faculty.length ? '<div class="faculty-grid">' + data.faculty.map(facultyCard).join('') + '</div>' :
+        '<div class="empty-state">Instructor profiles will be added when confirmed.</div>') + '</div></section>';
+  }
+  function socialLinks() {
+    return '<div class="social-links"><a href="' + esc(contact.instagram) + '" target="_blank" rel="noopener noreferrer">' + icon('instagram') + ' Instagram</a>' +
+      '<a href="' + esc(contact.facebook) + '" target="_blank" rel="noopener noreferrer">' + icon('facebook') + ' Facebook</a></div>';
+  }
+  function contactCards() {
+    return '<div class="contact-grid"><div class="contact-card"><div class="contact-icon">' + icon('phone') + '</div>' +
+      '<div><h3>Phone & WhatsApp</h3><a class="contact-number" href="' + esc(phoneUrl) + '">' + esc(contact.phone) + '</a>' +
+      '<a class="text-link" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('chat') + ' Message on WhatsApp</a></div></div>' +
+      '<div class="contact-card"><div class="contact-icon">' + icon('pin') + '</div><div><h3>Visit us</h3><p>' + esc(locationLabel) + '</p>' +
+      '<a class="text-link" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">Find on Google Maps ' + icon('arrow-up-right') + '</a></div></div>' +
+      '<div class="contact-card"><div class="contact-icon">' + icon('instagram') + '</div><div><h3>Follow ' + esc(site.shortName) + '</h3><p>' +
+      (contact.socialHandle ? '@' + esc(contact.socialHandle.replace(/^@/,'')) : '') + '</p>' + socialLinks() + '</div></div></div>';
+  }
+  function contactPage() {
+    return '<section class="page-area"><div class="container">' + pageHeading('Get in touch','Contact ' + site.shortName,'Reach out for course information or admission support.') +
+      operationsInfo() + contactCards() + '<div class="map-panel"><div class="map-pin">' + icon('pin') + '</div><div><h2>Find our location</h2><p>' +
+      esc(locationLabel) + '</p><a class="button button-dark" href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">Open Google Maps ' +
+      icon('arrow-up-right') + '</a><small>' + (contact.mapsUrl ? 'Opens the institute’s map pin.' : 'Searches Google Maps for the provided address.') +
+      '</small></div></div></div></section>';
+  }
+  const pages = {home,courses:coursesPage,schedule:schedulePage,faculty:facultyPage,contact:contactPage,share:sharePage};
+  function renderRoute() {
+    const requested = location.hash.slice(1);
+    if (requested === 'main') { main.focus(); return; }
+    const route = Object.hasOwn(pages, requested) ? requested : 'home';
+    clearTimeout(slideTimer);
+    currentRoute = route;
+    main.innerHTML = pages[route]();
+    document.querySelectorAll('[data-route]').forEach(a => {
+      if (a.dataset.route === route) a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    });
+    document.title = (route === 'home' ? site.name + ' | ' + site.heroTitle + ' ' + site.heroHighlight :
+      ({courses:'Course catalog',schedule:'Class schedule',faculty:'Faculty',contact:'Contact',share:'Share application'}[route] + ' | ' + site.name));
+    nav.classList.remove('open');
+    document.querySelector('.menu-toggle').setAttribute('aria-expanded','false');
+    document.querySelector('.menu-toggle').setAttribute('aria-label','Open navigation');
+    if (route === 'home') updateSlide();
+    if (route === 'courses') filterCourses();
+    if (route === 'schedule') filterSchedule();
+    if (!site.admissionsOpen) {
+      main.querySelectorAll('[data-action="apply"],[data-apply-course]').forEach(button => { button.hidden = true; });
+    }
+    window.scrollTo({top:0,behavior:'instant'});
+  }
+  const closeButton = '<button class="close-button" type="button" data-close aria-label="Close dialog">' + icon('close') + '</button>';
+  function openCourse(id) {
+    const course = courseFor(id);
+    if (!course) return;
+    courseDialog.innerHTML = '<img class="dialog-photo" src="' + esc(course.image) + '" alt=""><div class="dialog-content">' +
+      '<div class="dialog-top"><div>' + eyebrow(course.category) + '<h2 id="course-dialog-title">' + esc(course.name) + '</h2>' +
+      '<p>' + esc(course.duration || 'Course duration TBA') + ' · Instructors ' + esc(teacherNames(allCourseTeachers(course))) + '</p></div>' + closeButton + '</div>' +
+      (site.operations?.classMinutes ? '<p>Each class lasts ' + esc(site.operations.classMinutes) + ' minutes.</p>' : '') +
+      '<p>' + esc(course.description) + '</p>' + (course.formats?.length ? '<p><strong>Topics</strong> · ' + esc(course.formats.join(', ')) + '</p>' : '') +
+      '<h3>Available shifts</h3><div class="shift-list">' +
+      (course.shifts.length ? [...course.shifts].sort((a,b) => (schedule.minutes(a.start) ?? Infinity) - (schedule.minutes(b.start) ?? Infinity)).map(s => '<div class="shift-option"><div><strong>' + esc(shiftLabel(s)) + '</strong>' +
+        (s.tba ? '<small>Shift details and enrollment are pending confirmation.</small>' :
+          '<small>' + esc(s.days || 'Days to be announced') + '</small><small>' + esc(shiftInstructorNames(s,course)) + '</small>' +
+          (Number.isFinite(s.enrolled) ? '<small>' + s.enrolled + (Number.isFinite(s.capacity) ? ' of ' + s.capacity : '') + ' enrolled</small>' : '')) +
+        '</div><button class="button button-dark" type="button" data-apply-course="' +
+        esc(course.id) + '" data-shift-id="' + esc(s.id) + '"' + (isFull(s) || !site.admissionsOpen ? ' disabled' : '') + '>Apply ' + icon('arrow-right') + '</button></div>').join('') :
+        '<p>No shifts are currently available.</p>') +
+      '</div></div>';
+    courseDialog.showModal();
+  }
+  function shiftOptions(courseId, selected) {
+    const course = courseFor(courseId);
+    if (course && !course.shifts.length) return '<option value="">No shifts available</option>';
+    if (course?.shifts.length === 1 && course.shifts[0].tba) {
+      return '<option value="' + esc(course.shifts[0].id) + '" selected>To be announced</option>';
+    }
+    return '<option value="">Select a shift</option>' + (course ? [...course.shifts].sort((a,b) => (schedule.minutes(a.start) ?? Infinity) - (schedule.minutes(b.start) ?? Infinity)).map(s =>
+      '<option value="' + esc(s.id) + '"' + (s.id === selected ? ' selected' : '') + (isFull(s) ? ' disabled' : '') + '>' +
+      esc([shiftLabel(s),s.days].filter(Boolean).join(' · ')) + '</option>').join('') : '');
+  }
+  function updateShiftPreference(courseId) {
+    const field = admissionDialog.querySelector('#preferred-shift-field');
+    if (field) field.hidden = !courseFor(courseId)?.shifts.some(s => s.tba);
+  }
+  function openAdmission(courseId = '', shiftId = '') {
+    if (!site.admissionsOpen) return;
+    if (courseDialog.open) courseDialog.close();
+    admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div>' + eyebrow('Admissions') +
+      '<h2 id="admission-title">Apply for admission</h2><p>Choose your class and share your contact details.</p></div>' + closeButton + '</div>' +
+      '<form id="admission-form"><div class="form-grid">' +
+      '<div class="field full"><label for="app-name">Full name</label><input id="app-name" name="name" autocomplete="name" maxlength="100" required></div>' +
+      '<div class="field"><label for="app-email">Email address</label><input id="app-email" name="email" type="email" autocomplete="email" maxlength="160" required></div>' +
+      '<div class="field"><label for="app-phone">Student WhatsApp number</label><input id="app-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required></div>' +
+      '<div class="field full"><label for="app-course">Course</label><select id="app-course" name="course" required><option value="">Select a course</option>' +
+      alphabeticalCourses.map(c => '<option value="' + esc(c.id) + '"' + (c.id === courseId ? ' selected' : '') + (!c.shifts.length ? ' disabled' : '') + '>' + esc(c.name + (!c.shifts.length ? ' · No shifts available' : '')) + '</option>').join('') + '</select></div>' +
+      '<div class="field full"><label for="app-shift">Shift</label><select id="app-shift" name="shift" required>' + shiftOptions(courseId,shiftId) + '</select></div>' +
+      '<div class="field full" id="preferred-shift-field" hidden><label for="preferred-shift">Preferred shift (optional)</label>' +
+      '<select id="preferred-shift" name="preferredShift"><option value="">No preference</option><option>Morning</option><option>Evening</option></select></div>' +
+      '<div class="field full"><label class="consent"><input type="checkbox" name="consent" required> I agree to share these details with the institute for my application.</label></div></div>' +
+      '<p class="form-note">After submitting, a new page will open with a message you can share on WhatsApp.</p><p class="form-error" role="alert"></p>' +
+      '<button class="button button-dark" type="submit">Submit application ' + icon('arrow-right') + '</button></form></div>';
+    admissionDialog.showModal();
+    updateShiftPreference(courseId);
+    serverCheck.then(() => {
+      const note = admissionDialog.querySelector('.form-note');
+      if (note && !serverAvailable) note.textContent = 'Preview mode: the form is saved on this device. Share the prepared WhatsApp message to reach the institute.';
+    });
+  }
+  function admissionMessage(draft) {
+    return [
+      'Hello Skill Point Institute, I would like to apply for admission.',
+      'Name: ' + draft.name,
+      'Course: ' + draft.course,
+      'Shift: ' + draft.time,
+      draft.days ? 'Days: ' + draft.days : '',
+      draft.preferred ? 'Preferred shift: ' + draft.preferred : '',
+      'Application reference: ' + draft.reference
+    ].filter(Boolean).join('\n');
+  }
+  function openSharePage(tab = null) {
+    if (!shareDraft) return;
+    const page = tab || window.open('about:blank','_blank');
+    if (page) {
+      try {
+        page.sessionStorage.setItem('skill-point-share',JSON.stringify(shareDraft));
+        const url = new URL(location.href);
+        url.hash = 'share';
+        page.location.replace(url.href);
+        return;
+      } catch { /* Use this tab if a new page cannot be opened. */ }
+    }
+    sessionStorage.setItem('skill-point-share',JSON.stringify(shareDraft));
+    location.hash = 'share';
+  }
+  function sharePage() {
+    let draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem('skill-point-share') || 'null'); } catch { }
+    if (!draft) return '<section class="page-area"><div class="container">' +
+      pageHeading('Admissions','Share application','Submit an application to prepare a WhatsApp message.') +
+      '<a class="button button-dark" href="#home">Back to home</a></div></section>';
+    const message = admissionMessage(draft);
+    return '<section class="page-area"><div class="container share-page">' +
+      pageHeading('Admissions','Share on WhatsApp','Review your message, then send it to Skill Point Institute.') +
+      '<div class="share-message">' + esc(message) + '</div><div class="button-row">' +
+      '<a class="button button-dark" href="' + esc(whatsappUrl + '?text=' + encodeURIComponent(message)) +
+      '" target="_blank" rel="noopener noreferrer">Open WhatsApp ' + icon('arrow-up-right') + '</a>' +
+      '<a class="button button-outline" href="#home">Back to home</a></div></div></section>';
+  }
+  async function submitAdmission(form) {
+    const values = Object.fromEntries(new FormData(form));
+    const course = courseFor(values.course);
+    const shift = course?.shifts.find(s => s.id === values.shift);
+    const error = form.querySelector('.form-error');
+    if (!course || !shift || isFull(shift)) {
+      error.textContent = 'Please select an available course and shift.';
+      return;
+    }
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Submitting…';
+    error.textContent = '';
+    const shareTab = window.open('about:blank','_blank');
+    if (shareTab) { shareTab.document.title = 'Preparing application'; shareTab.document.body.textContent = 'Preparing your WhatsApp message…'; }
+    try {
+      await serverCheck;
+      let reference;
+      if (serverAvailable) {
+        const response = await fetch(window.SP_CONFIG.apiBase+'/api/applications',{method:'POST',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey},body:JSON.stringify(values)});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Unable to submit your application.');
+        reference = result.reference;
+      } else {
+        reference = 'LOCAL-' + Date.now().toString(36).toUpperCase();
+        const stored = JSON.parse(localStorage.getItem('skill-point-applications') || localStorage.getItem('northstar-applications') || '[]');
+        stored.push({...values,reference,submittedAt:new Date().toISOString(),status:'pending'});
+        localStorage.setItem('skill-point-applications',JSON.stringify(stored));
+      }
+      shareDraft = {name:values.name.trim(),course:course.name,time:shiftLabel(shift),days:shift.days || '',
+        preferred:values.preferredShift || '',reference};
+      admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div></div>' + closeButton + '</div>' +
+        '<div class="success-box"><span class="caption-icon">' + icon('check') + '</span><h2 id="admission-title">Application ' +
+        (serverAvailable ? 'submitted' : 'saved locally') + '</h2><p>' + esc(course.name) + ' · ' + esc(shiftLabel(shift)) +
+        '</p><p>Reference: <strong>' + esc(reference) + '</strong></p><p>' +
+        (serverAvailable ? 'The institute can now review your application.' : 'Send the WhatsApp message to share your application with the institute.') +
+        '</p><p>Share your prepared message on the WhatsApp page.</p><button class="button button-dark" type="button" data-action="share-application">Share on WhatsApp ' + icon('arrow-up-right') + '</button></div></div>';
+      if (shareTab) openSharePage(shareTab);
+    } catch (err) {
+      if (shareTab) shareTab.close();
+      error.textContent = err.message || 'Unable to submit your application. Please try again.';
+      submit.disabled = false;
+      submit.innerHTML = 'Submit application ' + icon('arrow-right');
+    }
+  }
+
+  document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+  document.querySelector('#footer-contact').innerHTML =
+    '<a href="' + esc(phoneUrl) + '">' + icon('phone') + ' ' + esc(contact.phone) + '</a>' +
+    '<a href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('pin') + ' ' + esc(locationLabel) + '</a>' +
+    '<a href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('chat') + ' WhatsApp</a>' +
+    '<a href="' + esc(contact.instagram) + '" target="_blank" rel="noopener noreferrer">' + icon('instagram') + ' Instagram</a>' +
+    '<a href="' + esc(contact.facebook) + '" target="_blank" rel="noopener noreferrer">' + icon('facebook') + ' Facebook</a>';
+  document.querySelector('#year').textContent = new Date().getFullYear();
+  document.addEventListener('click', event => {
+    const el = event.target.closest('button,a');
+    if (!el) return;
+    if (el.hasAttribute('data-close')) { el.closest('dialog')?.close(); return; }
+    if (el.dataset.action === 'menu') {
+      const open = nav.classList.toggle('open');
+      el.setAttribute('aria-expanded',String(open));
+      el.setAttribute('aria-label',open ? 'Close navigation' : 'Open navigation');
+    } else if (el.dataset.action === 'apply') openAdmission();
+    else if (el.dataset.action === 'share-application') openSharePage();
+    else if (el.dataset.course) openCourse(el.dataset.course);
+    else if (el.dataset.applyCourse) openAdmission(el.dataset.applyCourse,el.dataset.shiftId);
+    else if (el.matches('[data-route]')) {
+      nav.classList.remove('open');
+      const toggle = document.querySelector('.menu-toggle');
+      toggle.setAttribute('aria-expanded','false');
+      toggle.setAttribute('aria-label','Open navigation');
+    }
+  });
+  let courseSearchTimer;
+  document.addEventListener('input', event => {
+    if (event.target.id === 'course-search') {
+      clearTimeout(courseSearchTimer);
+      courseSearchTimer = setTimeout(filterCourses,100);
+    }
+  });
+  document.addEventListener('change', event => {
+    if (['category-filter','shift-filter','instructor-filter'].includes(event.target.id)) filterCourses();
+    if (['schedule-course','schedule-shift'].includes(event.target.id)) filterSchedule();
+    if (event.target.id === 'app-course') {
+      document.querySelector('#app-shift').innerHTML = shiftOptions(event.target.value,'');
+      updateShiftPreference(event.target.value);
+    }
+  });
+  document.addEventListener('submit', event => {
+    if (event.target.id === 'admission-form') { event.preventDefault(); submitAdmission(event.target); }
+  });
+  [courseDialog,admissionDialog].forEach(dialog => {
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    });
+  });
+  window.addEventListener('hashchange',renderRoute);
+  document.addEventListener('visibilitychange',scheduleSlide);
+  motionPreference.addEventListener('change', event => { slidesPaused = event.matches; updateSlide(); });
+  renderRoute();
+})();

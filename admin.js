@@ -33,7 +33,36 @@
     bar.appendChild(access);
     Promise.all([loadSite(),loadApplications(),loadMedia()]).then(render).catch(error => { workspace.innerHTML = '<div class="empty">Dashboard could not load. ' + esc(error.message) + '</div>'; });
   }
+  const setupForm=document.querySelector('#setup-password-form');
+  const authParams=new URLSearchParams(location.hash.slice(1));
+  const inviteType=authParams.get('type');
+  const inviteToken=authParams.get('access_token');
+  const authSetupRequired=Boolean(inviteToken && ['invite','recovery'].includes(inviteType));
+  if(authSetupRequired){
+    localStorage.setItem('sp_access_token',inviteToken);
+    document.querySelector('#login-heading').textContent=inviteType==='invite'?'Set your admin password':'Reset your admin password';
+    document.querySelector('#login-form').hidden=true;
+    setupForm.hidden=false;
+    loginPanel.hidden=false;
+    adminShell.hidden=true;
+  }
   document.querySelector('#login-form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;try{const r=await fetch(window.SP_CONFIG.supabaseUrl+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey},body:JSON.stringify({email:form.email.value,password:form.password.value})});const data=await r.json();if(!r.ok)throw new Error(data.msg||data.message||'Sign in failed.');localStorage.setItem('sp_access_token',data.access_token);form.reset();startAdmin();}catch(e){document.querySelector('#login-error').textContent=e.message;}});
+  setupForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const error=document.querySelector('#setup-password-error');
+    error.textContent='';
+    if(form.password.value!==form.confirmPassword.value){error.textContent='Passwords do not match.';return;}
+    try{
+      const response=await fetch(window.SP_CONFIG.supabaseUrl+'/auth/v1/user',{method:'PUT',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey,Authorization:'Bearer '+inviteToken},body:JSON.stringify({password:form.password.value})});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.msg||result.message||'Could not set the password. Request a fresh invite and try again.');
+      history.replaceState(null,'',location.pathname+location.search);
+      form.reset();
+      setupForm.hidden=true;
+      startAdmin();
+    }catch(e){error.textContent=e.message;}
+  });
   const dialog = document.querySelector('#editor');
   const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings'};
   const state = {site:null,enrollment:[],applications:[],media:[],view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
@@ -887,6 +916,6 @@
     if (state.settingsDraft) { event.preventDefault(); event.returnValue = ''; }
   });
   window.addEventListener('hashchange',render);
-  startAdmin();
+  if(!authSetupRequired) startAdmin();
 })();
 

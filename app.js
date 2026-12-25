@@ -1,5 +1,6 @@
-(() => {
+ (async () => {
   'use strict';
+  if (window.SP_BOOTSTRAP) await window.SP_BOOTSTRAP;
   const data = window.INSTITUTE_DATA;
   const site = data.site;
   const schedule = window.SkillPointSchedule;
@@ -542,3 +543,4 @@
   motionPreference.addEventListener('change', event => { slidesPaused = event.matches; updateSlide(); });
   renderRoute();
 })();
+

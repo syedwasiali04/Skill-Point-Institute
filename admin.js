@@ -43,7 +43,7 @@
   const inviteType=authParams.get('type');
   const inviteToken=authParams.get('access_token');
   const authSetupRequired=Boolean(inviteToken && inviteType==='recovery');
-  if(inviteToken && inviteType==='invite'){
+  if(inviteToken && ['invite','magiclink'].includes(inviteType)){
     localStorage.setItem('sp_access_token',inviteToken);
     history.replaceState(null,'',location.pathname+location.search);
   }

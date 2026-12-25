@@ -349,7 +349,7 @@
       '<div class="speed-control"><label for="slide-speed">Seconds per photo</label><input id="slide-speed" name="seconds" type="range" min="3" max="30" step="1" value="' +
       esc(state.site.site.slideshowSeconds || 6) + '"><output id="slide-speed-value" for="slide-speed">' +
       esc(state.site.site.slideshowSeconds || 6) + ' seconds</output><button class="btn btn-primary" type="submit">Save speed</button></div></form>' +
-      (items.length ? '<div class="photo-grid">' + items.map((p,i) => '<article class="photo-card"><img src="/' + esc(p.image) +
+      (items.length ? '<div class="photo-grid">' + items.map((p,i) => '<article class="photo-card"><img src="' + esc(assetUrl(p.image)) +
         '" alt=""><div><h3>' + esc(p.title) + '</h3><p>' + esc(p.caption) + '</p><div class="actions">' +
         button('Edit','edit-photo',i,'btn-sm','edit') + button('Remove','delete-photo',i,'btn-sm btn-danger','trash') +
         '</div></div></article>').join('') + '</div>' : empty('No photos added yet.'));

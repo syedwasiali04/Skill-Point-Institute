@@ -38,10 +38,14 @@
   const authParams=new URLSearchParams(location.hash.slice(1));
   const inviteType=authParams.get('type');
   const inviteToken=authParams.get('access_token');
-  const authSetupRequired=Boolean(inviteToken && ['invite','recovery'].includes(inviteType));
+  const authSetupRequired=Boolean(inviteToken && inviteType==='recovery');
+  if(inviteToken && inviteType==='invite'){
+    localStorage.setItem('sp_access_token',inviteToken);
+    history.replaceState(null,'',location.pathname+location.search);
+  }
   if(authSetupRequired){
     localStorage.setItem('sp_access_token',inviteToken);
-    document.querySelector('#login-heading').textContent=inviteType==='invite'?'Set your admin password':'Reset your admin password';
+    document.querySelector('#login-heading').textContent='Reset your admin password';
     document.querySelector('#login-form').hidden=true;
     setupForm.hidden=false;
     loginPanel.hidden=false;

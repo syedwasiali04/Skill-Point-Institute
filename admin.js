@@ -735,7 +735,7 @@
       const select = picker.querySelector('select');
       select.add(new Option(file.name,result.path,true,true));
       const image = picker.querySelector('img');
-      image.src = '/' + result.path;
+      image.src = result.path.startsWith('http') ? result.path : '/' + result.path;
       image.hidden = false;
       const settings = input.closest('#settings-form');
       if (settings) state.settingsDraft = readSettings(settings);
@@ -850,7 +850,7 @@
     if (el.matches('[data-media-select]')) {
       const image = el.closest('.media-picker').querySelector('img');
       image.hidden = !el.value;
-      if (el.value) image.src = '/' + el.value;
+      if (el.value) image.src = el.value.startsWith('http') ? el.value : '/' + el.value;
     }
     if (el.id === 'app-filter') {
       state.appFilter = el.value;
@@ -889,3 +889,4 @@
   window.addEventListener('hashchange',render);
   startAdmin();
 })();
+

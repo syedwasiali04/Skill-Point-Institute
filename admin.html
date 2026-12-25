@@ -15,7 +15,7 @@
 </head>
 <body>
   <section id="login-panel" style="max-width:420px;margin:12vh auto;padding:32px;background:#fff;border-radius:16px" hidden>
-    <h1>Admin sign in</h1><form id="login-form"><label>Email <input name="email" type="email" autocomplete="username" required></label><br><br><label>Password <input name="password" type="password" autocomplete="current-password" required></label><br><br><button type="submit">Sign in</button><p id="login-error" role="alert"></p></form>
+    <h1 id="login-heading">Admin sign in</h1><form id="login-form"><label>Email <input name="email" type="email" autocomplete="username" required></label><br><br><label>Password <input name="password" type="password" autocomplete="current-password" required></label><br><br><button type="submit">Sign in</button><p id="login-error" role="alert"></p></form><form id="setup-password-form" hidden><p>Choose a password for your admin account.</p><label>New password <input name="password" type="password" autocomplete="new-password" minlength="8" required></label><br><br><label>Confirm password <input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label><br><br><button type="submit">Set password</button><p id="setup-password-error" role="alert"></p></form>
   </section>
   <a class="skip" href="#workspace">Skip to dashboard</a>
   <div class="admin-shell" id="admin-shell" hidden>

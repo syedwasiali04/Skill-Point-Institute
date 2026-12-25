@@ -30,7 +30,7 @@
     catch { loginPanel.hidden=false; adminShell.hidden=true; return; }
     const bar=document.querySelector('.topbar');
     const access=document.createElement('button'); access.type='button'; access.textContent='Manage admin access';
-    access.onclick=async()=>{ try { const list=(await api('/api/admin/users')).users; const action=prompt('Admins: '+list.map(x=>x.email).join(', ')+'\nType ADD to allow an email, or REMOVE to revoke access.'); if(action==='ADD'){const email=prompt('Email to allow');if(email)await send('/api/admin/users','POST',{email});} else if(action==='REMOVE'){const email=prompt('Email to remove');if(email)await api('/api/admin/users/'+encodeURIComponent(email),{method:'DELETE'});} notice('Admin access updated.'); } catch(e){notice(e.message,true);} };
+    access.onclick=async()=>{ try { const list=(await api('/api/admin/users')).users; const action=prompt('Admins: '+list.map(x=>x.email).join(', ')+'\nType INVITE to grant access and email a sign-in link, or REMOVE to revoke access.'); if(action==='INVITE'){const email=prompt('Email address to invite');if(email){const result=await send('/api/admin/users','POST',{email,invite:true});notice(result.message||'Access granted.');return;}} else if(action==='REMOVE'){const email=prompt('Email to remove');if(email)await api('/api/admin/users/'+encodeURIComponent(email),{method:'DELETE'});notice('Admin access removed.');return;} } catch(e){notice(e.message,true);} };
     bar.appendChild(access);
     Promise.all([loadSite(),loadApplications(),loadMedia()]).then(render).catch(error => { workspace.innerHTML = '<div class="empty">Dashboard could not load. ' + esc(error.message) + '</div>'; });
   }

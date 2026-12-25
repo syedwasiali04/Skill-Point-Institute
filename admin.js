@@ -26,13 +26,17 @@
   const workspace = document.querySelector('#workspace');
   const loginPanel=document.querySelector('#login-panel'), adminShell=document.querySelector('#admin-shell');
   async function startAdmin() {
-    try { await api('/api/admin/session'); loginPanel.hidden=true; adminShell.hidden=false; }
-    catch { loginPanel.hidden=false; adminShell.hidden=true; return; }
-    const bar=document.querySelector('.topbar');
-    const access=document.createElement('button'); access.type='button'; access.textContent='Manage admin access';
-    access.onclick=async()=>{ try { const list=(await api('/api/admin/users')).users; const action=prompt('Admins: '+list.map(x=>x.email).join(', ')+'\nType INVITE to grant access and email a sign-in link, or REMOVE to revoke access.'); if(action==='INVITE'){const email=prompt('Email address to invite');if(email){const result=await send('/api/admin/users','POST',{email,invite:true});notice(result.message||'Access granted.');return;}} else if(action==='REMOVE'){const email=prompt('Email to remove');if(email)await api('/api/admin/users/'+encodeURIComponent(email),{method:'DELETE'});notice('Admin access removed.');return;} } catch(e){notice(e.message,true);} };
-    bar.appendChild(access);
-    Promise.all([loadSite(),loadApplications(),loadMedia()]).then(render).catch(error => { workspace.innerHTML = '<div class="empty">Dashboard could not load. ' + esc(error.message) + '</div>'; });
+    try {
+      const session=await api('/api/admin/session');
+      state.role=session.role||'admin';
+      state.email=session.email||'';
+      loginPanel.hidden=true;
+      adminShell.hidden=false;
+      document.querySelector('#admin-settings-link').hidden=state.role!=='owner';
+    } catch { loginPanel.hidden=false; adminShell.hidden=true; return; }
+    Promise.all([loadSite(),loadApplications(),loadMedia(),...(state.role==='owner'?[loadAdminUsers()]:[])]).then(render).catch(error => {
+      workspace.innerHTML = '<div class="empty">Dashboard could not load. ' + esc(error.message) + '</div>';
+    });
   }
   const setupForm=document.querySelector('#setup-password-form');
   const authParams=new URLSearchParams(location.hash.slice(1));
@@ -69,8 +73,8 @@
     }catch(e){error.textContent=e.message;}
   });
   const dialog = document.querySelector('#editor');
-  const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings'};
-  const state = {site:null,enrollment:[],applications:[],media:[],view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
+  const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'Admin settings'};
+  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
   let editor = null;
   let noticeTimer;
   let courseSearchTimer;
@@ -101,6 +105,33 @@
     state.applications = (await api('/api/admin/applications')).applications || [];
   }
   async function loadMedia() { state.media = (await api('/api/admin/media')).files || []; }
+  async function loadAdminUsers() { state.adminUsers = (await api('/api/admin/users')).users || []; }
+  async function inviteAdmin(form) {
+    try {
+      const result=await send('/api/admin/users','POST',{email:form.email.value.trim(),role:form.role.value});
+      await loadAdminUsers();
+      form.reset();
+      render();
+      notice(result.message||'Access updated.');
+    } catch(e) { notice(e.message,true); }
+  }
+  async function changeAdminRole(email,role) {
+    try {
+      const result=await send('/api/admin/users','POST',{email,role});
+      await loadAdminUsers();
+      render();
+      notice(result.message||'Access updated.');
+    } catch(e) { notice(e.message,true); }
+  }
+  async function removeAdmin(email) {
+    if(!confirm('Remove admin access for '+email+'?'))return;
+    try {
+      await api('/api/admin/users/'+encodeURIComponent(email),{method:'DELETE'});
+      await loadAdminUsers();
+      render();
+      notice('Admin access removed.');
+    } catch(e) { notice(e.message,true); }
+  }
   function instructor(id) { return state.site.faculty.find(p => p.id === id)?.name || 'To be announced'; }
   const courseTeacherIds = c => Array.isArray(c.teachers) ? c.teachers : c.teacher ? [c.teacher] : [];
   const shiftTeacherIds = (s,c) => Array.isArray(s.teachers) ? s.teachers : s.teacher ? [s.teacher] : courseTeacherIds(c);
@@ -457,6 +488,22 @@
       '<div class="form-actions"><button class="btn btn-primary" type="submit">' + icon('check') + ' Save website settings</button></div>' +
       '<p class="error" id="settings-error" role="alert"></p></form>';
   }
+  function adminSettingsPage() {
+    const rows=state.adminUsers.map(user=>{
+      const own=user.email.toLowerCase()===state.email.toLowerCase();
+      const actions=own?'<span class="hint">Your account</span>':
+        (user.role==='owner'?button('Set Admin','set-admin-role',user.email,'btn-sm'):button('Make Owner','set-owner-role',user.email,'btn-sm'))+
+        button('Remove access','remove-admin',user.email,'btn-sm btn-danger');
+      return '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+actions+'</div></article>';
+    }).join('');
+    return pageHead('Access control','Admin settings','Invite people by email and choose whether they receive Admin or Owner access.')+
+      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>New people receive an email link that signs them in to the dashboard.</p><div class="field-grid">'+
+      field('Email address','email','','email',false,'required autocomplete="email"')+
+      selectField('Access level','role','admin',[['admin','Admin'],['owner','Owner']])+
+      '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
+      '<section class="panel"><div class="panel-head"><div><h2>People with access</h2><p>Owners can manage access. Admins can manage the website.</p></div></div>'+
+      (rows?'<div class="list">'+rows+'</div>':empty('No admin accounts yet.'))+'</section>';
+  }
   function render() {
     if (!state.site) return;
     const requested = location.hash.slice(1) || 'overview';
@@ -472,7 +519,7 @@
     const badge = document.querySelector('#pending-badge');
     badge.hidden = !pending;
     badge.textContent = pending;
-    workspace.innerHTML = ({overview,courses:coursesPage,faculty:facultyPage,applications:applicationsPage,photos:photosPage,settings:settingsPage}[state.view])();
+    workspace.innerHTML = ({overview,courses:coursesPage,faculty:facultyPage,applications:applicationsPage,photos:photosPage,settings:settingsPage,admin:adminSettingsPage}[state.view])();
   }
   function showEditor(kind,id,html) {
     editor = {kind,id};
@@ -848,7 +895,10 @@
     } else if (['approve','reject','pending'].includes(action)) {
       const verb = action === 'pending' ? 'Return to pending' : action === 'approve' ? 'Approve' : 'Reject';
       confirmAction(verb + ' application?','Update the status of application ' + id + '?',action,id,verb);
-    } else if (action === 'confirm') await performConfirmed(el.dataset.next,id);
+    } else if (action === 'set-admin-role') await changeAdminRole(id,'admin');
+    else if (action === 'set-owner-role') await changeAdminRole(id,'owner');
+    else if (action === 'remove-admin') await removeAdmin(id);
+    else if (action === 'confirm') await performConfirmed(el.dataset.next,id);
     else if (action === 'add-availability') {
       const list = dialog.querySelector('#availability-list');
       const temp = document.createElement('div');
@@ -898,8 +948,9 @@
   });
   document.addEventListener('submit',event => {
     const form = event.target;
-    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form'].includes(form.id)) return;
+    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form'].includes(form.id)) return;
     event.preventDefault();
+    if (form.id === 'admin-access-form') inviteAdmin(form);
     if (form.id === 'course-form') submitCourse(form);
     if (form.id === 'shift-form') submitShifts();
     if (form.id === 'person-form') submitPerson(form);

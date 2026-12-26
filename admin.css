@@ -202,3 +202,16 @@ dialog::backdrop{background:rgba(9,25,42,.54)}
   .substitute-actions{width:100%;margin:0}
   .substitute-actions .btn{flex:1}
 }
+.login-panel{width:min(420px,calc(100% - 32px));margin:10vh auto;padding:30px;background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.login-panel>img{width:52px;height:52px;border-radius:11px;object-fit:cover;margin-bottom:14px}
+.login-panel h1{font-size:27px;margin-bottom:18px}
+.login-panel form{display:grid;gap:13px}
+.login-panel .btn{min-height:44px}
+.login-panel input{min-height:44px;font-size:16px}
+.login-panel .error,.login-message{margin:0;overflow-wrap:anywhere}
+.login-panel .error:empty,.login-message:empty{display:none}
+.login-message{color:#286139;font-weight:700;font-size:13px}
+.topbar-actions{display:flex;align-items:center;gap:8px}
+#signed-in-as{min-width:0;overflow-wrap:anywhere}
+@media(max-width:740px){.topbar{flex-wrap:wrap;padding:8px 16px}.topbar-actions{gap:6px}.topbar-actions .btn,.topbar-actions .preview-link{padding:8px 10px;font-size:12px}}
+@media(max-width:480px){.crumb{display:none}.topbar-actions{width:100%}.topbar-actions>*{flex:1}.topbar-actions .preview-link .icon{display:none}}

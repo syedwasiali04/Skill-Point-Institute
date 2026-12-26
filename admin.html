@@ -2,20 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://dwrbvvqfgywufmxztzuh.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="only light">
   <meta name="darkreader-lock">
   <title>Admin dashboard | Skill Point Institute</title>
   <link rel="icon" href="assets/skill-point-mark-yellow.png" type="image/png">
-  <link rel="stylesheet" href="admin.css">
-  <script src="site-config.js"></script>
+  <link rel="stylesheet" href="admin.css?v=20261226a">
+  <script src="site-config.js?v=20261226a"></script>
   <style>[hidden]{display:none!important}</style>
-  <script src="assets/class-schedule.js" defer></script>
-  <script src="admin.js?v=admin-access-20261225b" defer></script>
+  <script src="assets/class-schedule.js?v=20261226a" defer></script>
+  <script src="admin.js?v=20261226a" defer></script>
 </head>
 <body>
-  <section id="login-panel" style="max-width:420px;margin:12vh auto;padding:32px;background:#fff;border-radius:16px" hidden>
-    <h1 id="login-heading">Admin sign in</h1><form id="login-form"><label>Email <input name="email" type="email" autocomplete="username" required></label><br><br><label>Password <input name="password" type="password" autocomplete="current-password" required></label><br><br><button type="submit">Sign in</button><p id="login-error" role="alert"></p></form><form id="setup-password-form" hidden><p>Choose a password for your admin account.</p><label>New password <input name="password" type="password" autocomplete="new-password" minlength="8" required></label><br><br><label>Confirm password <input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label><br><br><button type="submit">Set password</button><p id="setup-password-error" role="alert"></p></form>
+  <section id="login-panel" class="login-panel" hidden>
+    <img src="assets/skill-point-mark-yellow.png" alt="">
+    <h1 id="login-heading">Admin sign in</h1>
+    <form id="login-form">
+      <label class="field"><span class="field-label">Email</span><input name="email" type="email" autocomplete="username" required></label>
+      <label class="field"><span class="field-label">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <button class="btn btn-quiet" type="button" id="forgot-password">Forgot password?</button>
+      <p id="login-message" class="login-message" role="status"></p>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+    <form id="setup-password-form" hidden>
+      <p>Choose a password for your admin account. Use at least 8 characters.</p>
+      <label class="field"><span class="field-label">New password</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span class="field-label">Confirm password</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn btn-primary" type="submit">Set password</button>
+      <p id="setup-password-error" class="error" role="alert"></p>
+    </form>
   </section>
   <a class="skip" href="#workspace">Skip to dashboard</a>
   <div class="admin-shell" id="admin-shell" hidden>
@@ -34,12 +53,16 @@
         <a href="#settings" data-view="settings"><span data-icon="settings"></span> Website settings</a>
         <a href="#admin" data-view="admin" id="admin-settings-link" hidden><span data-icon="settings"></span> Admin settings</a>
       </nav>
-      <div class="side-bottom"><span class="status-dot"></span> Local admin workspace</div>
+      <div class="side-bottom"><span class="status-dot"></span> <span id="signed-in-as">Signed in</span></div>
     </aside>
     <div class="admin-main">
       <header class="topbar">
         <div class="crumb"><span>Dashboard</span><span aria-hidden="true">/</span><strong id="crumb-current">Overview</strong></div>
-        <a class="preview-link" href="./" target="_blank" rel="noopener">View website <span data-icon="external"></span></a>
+        <div class="topbar-actions">
+          <a class="preview-link" href="./" target="_blank" rel="noopener">View website <span data-icon="external"></span></a>
+          <button class="btn" type="button" id="change-password">Change password</button>
+          <button class="btn" type="button" id="sign-out">Sign out</button>
+        </div>
       </header>
       <main id="workspace" tabindex="-1"><div class="loading">Loading dashboard…</div></main>
     </div>

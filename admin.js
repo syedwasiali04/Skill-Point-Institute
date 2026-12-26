@@ -25,53 +25,150 @@
   const uid = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
   const workspace = document.querySelector('#workspace');
   const loginPanel=document.querySelector('#login-panel'), adminShell=document.querySelector('#admin-shell');
-  async function startAdmin() {
+  const loginForm=document.querySelector('#login-form'), setupForm=document.querySelector('#setup-password-form');
+  const loginError=document.querySelector('#login-error'), loginMessage=document.querySelector('#login-message');
+  const SESSION_KEY='sp_session';
+  localStorage.removeItem('sp_access_token');
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY)||'null'); } catch { return null; }
+  }
+  function saveSession(data) {
+    const expires=Number(data.expires_at)||Math.floor(Date.now()/1000)+(Number(data.expires_in)||3600);
+    localStorage.setItem(SESSION_KEY,JSON.stringify({access_token:data.access_token,refresh_token:data.refresh_token||'',expires_at:expires}));
+  }
+  const clearSession=()=>localStorage.removeItem(SESSION_KEY);
+  function requestError(message,status) { const error=new Error(message); error.status=status; return error; }
+  async function authRequest(path,method,body,token) {
+    let response;
     try {
-      const session=await api('/api/admin/session');
-      state.role=session.role||'admin';
-      state.email=session.email||'';
-      loginPanel.hidden=true;
-      adminShell.hidden=false;
-      document.querySelector('#admin-settings-link').hidden=state.role!=='owner';
-    } catch { loginPanel.hidden=false; adminShell.hidden=true; return; }
-    Promise.all([loadSite(),loadApplications(),loadMedia(),...(state.role==='owner'?[loadAdminUsers()]:[])]).then(render).catch(error => {
-      workspace.innerHTML = '<div class="empty">Dashboard could not load. ' + esc(error.message) + '</div>';
-    });
+      response=await fetch(window.SP_CONFIG.supabaseUrl+'/auth/v1/'+path,{method,headers:{'Content-Type':'application/json',
+        apikey:window.SP_CONFIG.publishableKey,...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    } catch { throw requestError('Could not reach the server. Check your internet connection.',0); }
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw requestError(result.msg||result.error_description||result.message||'The request could not be completed.',response.status);
+    return result;
   }
-  const setupForm=document.querySelector('#setup-password-form');
-  const authParams=new URLSearchParams(location.hash.slice(1));
-  const inviteType=authParams.get('type');
-  const inviteToken=authParams.get('access_token');
-  const authSetupRequired=Boolean(inviteToken && inviteType==='recovery');
-  if(inviteToken && ['invite','magiclink'].includes(inviteType)){
-    localStorage.setItem('sp_access_token',inviteToken);
-    history.replaceState(null,'',location.pathname+location.search);
+  let refreshing=null;
+  // Returns a valid token, renewing it shortly before it expires.
+  async function accessToken() {
+    const session=readSession();
+    if(!session)return '';
+    if(!session.refresh_token||session.expires_at*1000-Date.now()>60000)return session.access_token;
+    refreshing=refreshing||authRequest('token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token}).then(saveSession).catch(error=>{
+      if([400,401,403].includes(error.status)&&readSession()?.refresh_token===session.refresh_token)clearSession();
+      else if(!readSession()||readSession().refresh_token===session.refresh_token)throw error;
+    }).finally(()=>{refreshing=null;});
+    await refreshing;
+    return readSession()?.access_token||'';
   }
-  if(authSetupRequired){
-    localStorage.setItem('sp_access_token',inviteToken);
-    document.querySelector('#login-heading').textContent='Reset your admin password';
-    document.querySelector('#login-form').hidden=true;
+  function showLogin(message='') {
+    if(dialog.open)dialog.close();
+    document.querySelector('#login-heading').textContent='Admin sign in';
+    loginError.textContent=message;
+    loginMessage.textContent='';
+    loginForm.hidden=false;
+    setupForm.hidden=true;
+    loginPanel.hidden=false;
+    adminShell.hidden=true;
+  }
+  function showPasswordSetup(title) {
+    document.querySelector('#login-heading').textContent=title;
+    loginForm.hidden=true;
     setupForm.hidden=false;
     loginPanel.hidden=false;
     adminShell.hidden=true;
   }
-  document.querySelector('#login-form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;try{const r=await fetch(window.SP_CONFIG.supabaseUrl+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey},body:JSON.stringify({email:form.email.value,password:form.password.value})});const data=await r.json();if(!r.ok)throw new Error(data.msg||data.message||'Sign in failed.');localStorage.setItem('sp_access_token',data.access_token);form.reset();startAdmin();}catch(e){document.querySelector('#login-error').textContent=e.message;}});
+  async function startAdmin() {
+    if(!readSession()){showLogin();return;}
+    try {
+      const session=await api('/api/admin/session');
+      state.role=session.role||'admin';
+      state.email=session.email||'';
+    } catch(error) {
+      if(error.status===403)clearSession();
+      showLogin(error.message);
+      return;
+    }
+    loginPanel.hidden=true;
+    adminShell.hidden=false;
+    document.querySelector('#admin-settings-link').hidden=state.role!=='owner';
+    document.querySelector('#signed-in-as').textContent=state.email||'Signed in';
+    try {
+      await Promise.all([loadSite(),loadApplications(),loadMedia(),...(state.role==='owner'?[loadAdminUsers()]:[])]);
+      render();
+    } catch(error) {
+      workspace.innerHTML='<div class="empty">Dashboard could not load. '+esc(error.message)+'</div>';
+    }
+  }
+  async function signOut() {
+    if(state.settingsDraft&&!confirm('Sign out and discard your unsaved settings?'))return;
+    const session=readSession();
+    clearSession();
+    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',settingsDraft:null});
+    workspace.innerHTML='<div class="loading">Loading dashboard...</div>';
+    showLogin();
+    if(session)await authRequest('logout?scope=local','POST',null,session.access_token).catch(()=>{});
+  }
+  const authParams=new URLSearchParams(location.hash.slice(1));
+  const inviteType=authParams.get('type');
+  const linkError=authParams.get('error_code')?(authParams.get('error_code')==='otp_expired'?
+    'This email link has expired or was already used. Ask for a new one, or use "Forgot password?".':
+    authParams.get('error_description')||'This email link could not be used.'):'';
+  const linkSignIn=Boolean(authParams.get('access_token')&&['invite','magiclink','recovery','signup'].includes(inviteType));
+  const authSetupRequired=linkSignIn&&['invite','recovery'].includes(inviteType);
+  if(linkSignIn)saveSession({access_token:authParams.get('access_token'),refresh_token:authParams.get('refresh_token'),
+    expires_at:authParams.get('expires_at'),expires_in:authParams.get('expires_in')});
+  if(linkSignIn||linkError)history.replaceState(null,'',location.pathname+location.search);
+  loginForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const submit=loginForm.querySelector('[type="submit"]');
+    loginError.textContent=loginMessage.textContent='';
+    submit.disabled=true;
+    try {
+      saveSession(await authRequest('token?grant_type=password','POST',{email:loginForm.email.value.trim(),password:loginForm.password.value}));
+      loginForm.reset();
+      await startAdmin();
+    } catch(error) { loginError.textContent=error.message; }
+    finally { submit.disabled=false; }
+  });
+  document.querySelector('#forgot-password').addEventListener('click',async event=>{
+    const button=event.currentTarget;
+    loginError.textContent=loginMessage.textContent='';
+    if(!loginForm.email.value.trim()||!loginForm.email.checkValidity()){loginError.textContent='Enter your email address first.';loginForm.email.focus();return;}
+    button.disabled=true;
+    try {
+      await authRequest('recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),'POST',{email:loginForm.email.value.trim()});
+      loginMessage.textContent='If this email has an account, a password link is on its way.';
+    } catch(error) { loginError.textContent=error.message; }
+    finally { button.disabled=false; }
+  });
   setupForm.addEventListener('submit',async event=>{
     event.preventDefault();
-    const form=event.currentTarget;
     const error=document.querySelector('#setup-password-error');
     error.textContent='';
-    if(form.password.value!==form.confirmPassword.value){error.textContent='Passwords do not match.';return;}
-    try{
-      const response=await fetch(window.SP_CONFIG.supabaseUrl+'/auth/v1/user',{method:'PUT',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey,Authorization:'Bearer '+inviteToken},body:JSON.stringify({password:form.password.value})});
-      const result=await response.json();
-      if(!response.ok)throw new Error(result.msg||result.message||'Could not set the password. Request a fresh invite and try again.');
-      history.replaceState(null,'',location.pathname+location.search);
-      form.reset();
+    if(setupForm.password.value!==setupForm.confirmPassword.value){error.textContent='Passwords do not match.';return;}
+    try {
+      await authRequest('user','PUT',{password:setupForm.password.value},await accessToken());
+      setupForm.reset();
       setupForm.hidden=true;
-      startAdmin();
-    }catch(e){error.textContent=e.message;}
+      await startAdmin();
+    } catch(e) { error.textContent=e.message; }
   });
+  document.querySelector('#sign-out').addEventListener('click',signOut);
+  document.querySelector('#change-password').addEventListener('click',()=>{
+    showEditor('password','',editorHead('Change password','Use at least 8 characters.')+'<form id="password-form"><div class="field-grid">'+
+      field('New password','password','','password',true,'required minlength="8" autocomplete="new-password"')+
+      field('Confirm password','confirmPassword','','password',true,'required minlength="8" autocomplete="new-password"')+
+      '</div>'+editorActions('Save password')+'</form>');
+  });
+  async function submitPassword(form) {
+    if(form.password.value!==form.confirmPassword.value){formError('Passwords do not match.');return;}
+    try {
+      await authRequest('user','PUT',{password:form.password.value},await accessToken());
+      dialog.close();
+      notice('Password changed.');
+    } catch(error) { formError(error.message); }
+  }
   const dialog = document.querySelector('#editor');
   const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'Admin settings'};
   const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
@@ -82,9 +179,19 @@
   document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
 
   async function api(path, options = {}) {
-    const response = await fetch(window.SP_CONFIG.apiBase+path,{...options,headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey,...(localStorage.getItem('sp_access_token')?{Authorization:'Bearer '+localStorage.getItem('sp_access_token')}:{ }),...(options.headers || {})}});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'The request could not be completed.');
+    const token = await accessToken();
+    let response;
+    try {
+      response = await fetch(window.SP_CONFIG.apiBase+path,{...options,headers:{'Content-Type':'application/json',
+        'apikey':window.SP_CONFIG.publishableKey,...(token ? {Authorization:'Bearer '+token} : {}),...(options.headers || {})}});
+    } catch { throw requestError('Could not reach the server. Check your internet connection.',0); }
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      clearSession();
+      showLogin('Your session has ended. Please sign in again.');
+      throw requestError('Your session has ended. Please sign in again.',401);
+    }
+    if (!response.ok) throw requestError(result.error || 'The request could not be completed.',response.status);
     return result;
   }
   const send = (path,method,value) => api(path,{method,body:JSON.stringify(value)});
@@ -98,13 +205,17 @@
   async function loadSite() {
     const result = await api('/api/admin/site');
     state.site = result.site;
+    state.version = result.version || '';
     state.assignments = schedule.resolveAssignments(state.site);
     state.enrollment = result.enrollment || [];
   }
   async function loadApplications() {
     state.applications = (await api('/api/admin/applications')).applications || [];
   }
-  async function loadMedia() { state.media = (await api('/api/admin/media')).files || []; }
+  const builtInImages = ['study-group','lecture','discussion','computer','learning','workshop','studio','accounting','english','library','group','building',
+    'teacher-1','teacher-2','teacher-3','teacher-4','teacher-5','teacher-6'].map(name => 'assets/' + name + '.jpg')
+    .concat('assets/skill-point-mark-yellow.png','assets/skill-point-logo-yellow.png','assets/skill-point-mark.png','assets/skill-point-logo.png');
+  async function loadMedia() { state.media = [...((await api('/api/admin/media')).files || []),...builtInImages]; }
   async function loadAdminUsers() { state.adminUsers = (await api('/api/admin/users')).users || []; }
   async function inviteAdmin(form) {
     try {
@@ -301,7 +412,7 @@
       ['clipboard','Admissions','Review student applications','applications'],
       ['image','Homepage slides','Update homepage images','photos']
     ];
-    const recent = [...state.applications].reverse().slice(0,4);
+    const recent = state.applications.slice(0,4);
     return '<div class="welcome"><div class="kicker">ADMIN WORKSPACE</div><h1>Welcome to ' + esc(state.site.site.name) +
       '</h1><p>Manage the information students see on your website and review incoming applications.</p>' +
       '<a class="btn btn-gold" href="#courses">' + icon('book') + ' Manage courses</a></div>' +
@@ -358,7 +469,7 @@
         '</div></article>').join('') + '</div>' : empty('No instructor profiles yet. Add an instructor to assign them to a course.'));
   }
   function applicationRows() {
-    const apps = [...state.applications].reverse().filter(a => state.appFilter === 'all' || a.status === state.appFilter);
+    const apps = state.applications.filter(a => state.appFilter === 'all' || a.status === state.appFilter);
     if (!apps.length) return empty('No applications in this view.');
     return apps.map(a => '<article class="item-row"><div class="row-main"><h3>' + esc(a.name) + ' ' + statusTag(a.status) +
       '</h3><p>' + esc(a.courseName || courseName(a.course)) + ' · ' + esc(applicationShiftDisplay(a)) + '</p><p>' +
@@ -497,7 +608,7 @@
       return '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+actions+'</div></article>';
     }).join('');
     return pageHead('Access control','Admin settings','Invite people by email and choose whether they receive Admin or Owner access.')+
-      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>New people receive an email link that signs them in to the dashboard.</p><div class="field-grid">'+
+      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>New people receive an email link to choose a password. People who already have an account receive a sign-in link.</p><div class="field-grid">'+
       field('Email address','email','','email',false,'required autocomplete="email"')+
       selectField('Access level','role','admin',[['admin','Admin'],['owner','Owner']])+
       '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
@@ -613,7 +724,7 @@
       '" data-id="' + esc(id) + '">' + esc(label) + '</button></div><p class="error" id="editor-error" role="alert"></p>');
   }
   function formError(message) {
-    const el = dialog.querySelector('#editor-error') || document.querySelector('#settings-error');
+    const el = dialog.open ? dialog.querySelector('#editor-error') : document.querySelector('#settings-error');
     if (el) el.textContent = message;
     else notice(message,true);
   }
@@ -621,7 +732,7 @@
     if (busy) return false;
     busy = true;
     try {
-      await send('/api/admin/site','PUT',next);
+      await send('/api/admin/site?version=' + encodeURIComponent(state.version || ''),'PUT',next);
       await loadSite();
       if (close && dialog.open) dialog.close();
       render();
@@ -948,9 +1059,10 @@
   });
   document.addEventListener('submit',event => {
     const form = event.target;
-    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form'].includes(form.id)) return;
+    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form','password-form'].includes(form.id)) return;
     event.preventDefault();
     if (form.id === 'admin-access-form') inviteAdmin(form);
+    if (form.id === 'password-form') submitPassword(form);
     if (form.id === 'course-form') submitCourse(form);
     if (form.id === 'shift-form') submitShifts();
     if (form.id === 'person-form') submitPerson(form);
@@ -971,7 +1083,12 @@
   window.addEventListener('beforeunload',event => {
     if (state.settingsDraft) { event.preventDefault(); event.returnValue = ''; }
   });
-  window.addEventListener('hashchange',render);
-  if(!authSetupRequired) startAdmin();
+  window.addEventListener('hashchange',() => {
+    if (location.hash === '#workspace') { workspace.focus(); return; }
+    render();
+  });
+  if(authSetupRequired) showPasswordSetup(inviteType==='invite'?'Welcome. Set your password':'Reset your admin password');
+  else if(linkError) showLogin(linkError);
+  else startAdmin();
 })();
 

@@ -1,7 +1,14 @@
  (async () => {
   'use strict';
   if (window.SP_BOOTSTRAP) await window.SP_BOOTSTRAP;
-  const data = window.INSTITUTE_DATA;
+  // Live content wins over the built-in copy, whichever finished loading first.
+  const live = window.SP_LIVE;
+  const source = live?.site || window.INSTITUTE_DATA;
+  const data = {...source,courses:source.courses.filter(course => course.published !== false)};
+  for (const item of live?.enrollment || []) {
+    const shift = data.courses.find(course => course.id === item.course)?.shifts.find(s => s.id === item.shift);
+    if (shift) shift.enrolled = item.enrolled;
+  }
   const site = data.site;
   const schedule = window.SkillPointSchedule;
   const assignments = schedule.resolveAssignments(data);
@@ -80,9 +87,12 @@
   const alphabeticalCourses = [...data.courses].sort(schedule.sortCourses);
   const contact = data.contact;
   const locationLabel = [contact.locationName,contact.address].filter(Boolean).join(', ');
-  const mapsUrl = contact.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(contact.mapsQuery || locationLabel);
-  const phoneUrl = 'tel:' + contact.phone.replace(/\D/g,'');
-  const whatsappUrl = 'https://wa.me/' + contact.whatsapp;
+  const webUrl = value => /^https:\/\//i.test(value || '') ? value : '';
+  const mapsUrl = webUrl(contact.mapsUrl) || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(contact.mapsQuery || locationLabel);
+  const phoneUrl = 'tel:' + contact.phone.replace(/[^\d+]/g,'');
+  const whatsappUrl = 'https://wa.me/' + contact.whatsapp.replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'92');
+  const socialAnchors = [['instagram','Instagram'],['facebook','Facebook']].filter(([key]) => webUrl(contact[key]))
+    .map(([key,label]) => [key,label,webUrl(contact[key])]);
   const slides = site.heroSlides;
   const themeProperties = {ink:'--ink',accent:'--accent',gold:'--gold',paper:'--paper',cream:'--cream'};
   Object.entries(themeProperties).forEach(([key,property]) => {
@@ -108,19 +118,7 @@
 
   if (location.protocol === 'http:' || location.protocol === 'https:') {
     serverCheck = fetch(window.SP_CONFIG.apiBase+'/api/status',{headers:{apikey:window.SP_CONFIG.publishableKey}}).then(r => r.ok ? r.json() : null)
-      .then(async status => {
-        serverAvailable = status?.service === 'skill-point-admissions';
-        if (!serverAvailable) return;
-        const response = await fetch(window.SP_CONFIG.apiBase+'/api/catalog',{headers:{apikey:window.SP_CONFIG.publishableKey}});
-        if (!response.ok) return;
-        const result = await response.json();
-        let changed = false;
-        for (const item of result.enrollment || []) {
-          const shift = courseFor(item.course)?.shifts.find(s => s.id === item.shift);
-          if (shift && shift.enrolled !== item.enrolled) { shift.enrolled = item.enrolled; changed = true; }
-        }
-        if (changed) renderRoute();
-      })
+      .then(status => { serverAvailable = status?.service === 'skill-point-admissions'; })
       .catch(() => { serverAvailable = false; });
   }
 
@@ -289,7 +287,7 @@
       '<div><small>Instructors</small><span>' + esc(shiftInstructorNames(shift,course)) + '</span>' +
       (Number.isFinite(shift.enrolled) ? '<small>' + shift.enrolled + (Number.isFinite(shift.capacity) ? ' / ' + shift.capacity : '') + ' enrolled</small>' : '') + '</div>' +
       '<button class="button button-outline" type="button" data-apply-course="' + esc(course.id) + '" data-shift-id="' + esc(shift.id) + '"' +
-      (isFull(shift) ? ' disabled' : '') + '>Apply ' + icon('arrow-right') + '</button></article>').join('') :
+      (isFull(shift) ? ' disabled>Full' : '>Apply ' + icon('arrow-right')) + '</button></article>').join('') :
       '<div class="empty-state">No class shifts are available for this selection.</div>';
   }
   function facultyPage() {
@@ -298,8 +296,8 @@
         '<div class="empty-state">Instructor profiles will be added when confirmed.</div>') + '</div></section>';
   }
   function socialLinks() {
-    return '<div class="social-links"><a href="' + esc(contact.instagram) + '" target="_blank" rel="noopener noreferrer">' + icon('instagram') + ' Instagram</a>' +
-      '<a href="' + esc(contact.facebook) + '" target="_blank" rel="noopener noreferrer">' + icon('facebook') + ' Facebook</a></div>';
+    return '<div class="social-links">' + socialAnchors.map(([key,label,url]) =>
+      '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + icon(key) + ' ' + label + '</a>').join('') + '</div>';
   }
   function contactCards() {
     return '<div class="contact-grid"><div class="contact-card"><div class="contact-icon">' + icon('phone') + '</div>' +
@@ -357,7 +355,7 @@
           '<small>' + esc(s.days || 'Days to be announced') + '</small><small>' + esc(shiftInstructorNames(s,course)) + '</small>' +
           (Number.isFinite(s.enrolled) ? '<small>' + s.enrolled + (Number.isFinite(s.capacity) ? ' of ' + s.capacity : '') + ' enrolled</small>' : '')) +
         '</div><button class="button button-dark" type="button" data-apply-course="' +
-        esc(course.id) + '" data-shift-id="' + esc(s.id) + '"' + (isFull(s) || !site.admissionsOpen ? ' disabled' : '') + '>Apply ' + icon('arrow-right') + '</button></div>').join('') :
+        esc(course.id) + '" data-shift-id="' + esc(s.id) + '"' + (isFull(s) ? ' disabled>Full' : !site.admissionsOpen ? ' disabled>Closed' : '>Apply ' + icon('arrow-right')) + '</button></div>').join('') :
         '<p>No shifts are currently available.</p>') +
       '</div></div>';
     courseDialog.showModal();
@@ -460,8 +458,8 @@
       let reference;
       if (serverAvailable) {
         const response = await fetch(window.SP_CONFIG.apiBase+'/api/applications',{method:'POST',headers:{'Content-Type':'application/json','apikey':window.SP_CONFIG.publishableKey},body:JSON.stringify(values)});
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Unable to submit your application.');
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Unable to submit your application. Please try again.');
         reference = result.reference;
       } else {
         reference = 'LOCAL-' + Date.now().toString(36).toUpperCase();
@@ -491,8 +489,7 @@
     '<a href="' + esc(phoneUrl) + '">' + icon('phone') + ' ' + esc(contact.phone) + '</a>' +
     '<a href="' + esc(mapsUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('pin') + ' ' + esc(locationLabel) + '</a>' +
     '<a href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('chat') + ' WhatsApp</a>' +
-    '<a href="' + esc(contact.instagram) + '" target="_blank" rel="noopener noreferrer">' + icon('instagram') + ' Instagram</a>' +
-    '<a href="' + esc(contact.facebook) + '" target="_blank" rel="noopener noreferrer">' + icon('facebook') + ' Facebook</a>';
+    socialAnchors.map(([key,label,url]) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + icon(key) + ' ' + label + '</a>').join('');
   document.querySelector('#year').textContent = new Date().getFullYear();
   document.addEventListener('click', event => {
     const el = event.target.closest('button,a');

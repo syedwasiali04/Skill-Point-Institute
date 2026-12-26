@@ -154,7 +154,7 @@
     const total = totalFor(course);
     const shiftText = !course.shifts.length ? 'No shifts available' : course.shifts.some(s => s.tba) ? 'Schedule TBA' :
       course.shifts.length + (course.shifts.length === 1 ? ' shift available' : ' shifts available');
-    return '<article class="course-card">' +
+    return '<article class="course-card" data-card="' + esc(course.id) + '">' +
       '<div class="course-image"><img src="' + esc(course.image) + '" alt="" loading="lazy"><span class="category-tag">' + esc(course.category) + '</span></div>' +
       '<div class="course-body"><h3>' + esc(course.name) + '</h3><p>' + esc(course.description) + '</p>' +
       '<div class="course-meta"><span class="meta-item">' + icon('clock') + esc(shiftText) + '</span>' +
@@ -169,7 +169,9 @@
     return '<article class="faculty-card">' + (person.image ? '<img src="' + esc(person.image) + '" alt="" loading="lazy">' :
       '<span class="avatar-placeholder">' + icon('teacher') + '</span>') + '<div><h3>' + esc(person.name) +
       '</h3><p>' + esc(person.subject) + '</p>' +
-      (currentRoute === 'faculty' && person.bio ? '<p>' + esc(person.bio) + '</p>' : '') + '</div></article>';
+      (currentRoute === 'faculty' && person.bio ? '<p>' + esc(person.bio) + '</p>' : '') +
+      (data.courses.some(c => allCourseTeachers(c).includes(person.id)) ? '<button class="text-link" type="button" data-teacher="' + esc(person.id) +
+        '" aria-label="View courses by ' + esc(person.name) + '">View courses ' + icon('arrow-right') + '</button>' : '') + '</div></article>';
   }
   function home() {
     const show = key => site.sections?.[key] !== false;
@@ -200,7 +202,7 @@
         const contents = '<div class="stat-icon">' + icon(name) + '</div><div><div class="stat-value">' +
           esc(value) + '</div><div class="stat-label">' + esc(label) + '</div></div>';
         return name === 'phone' ? '<a class="stat" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + contents + '</a>' :
-          '<div class="stat">' + contents + '</div>';
+          '<a class="stat" href="#' + ({calendar:'schedule',teacher:'faculty'}[name] || 'courses') + '">' + contents + '</a>';
       }).join('') + '</div></section><div class="container">' + operationsInfo() + '</div>' +
       (show('featured') ? '<section class="section"><div class="container">' +
       heading('Our programs',copy.featuredTitle || 'Featured courses',copy.featuredDescription || 'Explore popular programs and find the right class for you.',['courses','View all courses']) +
@@ -223,6 +225,11 @@
       updateSlide();
     }, Math.max(3,Math.min(30,Number(site.slideshowSeconds) || 6)) * 1000);
   }
+  function moveSlide(step) {
+    if (slides.length < 2) return;
+    slideIndex = (slideIndex + step + slides.length) % slides.length;
+    updateSlide();
+  }
   function updateSlide() {
     const target = document.querySelector('#hero-photo');
     if (!target) return;
@@ -235,7 +242,22 @@
       target.setAttribute('aria-label','Homepage slideshow');
       target.innerHTML = '<img class="slide-image" alt="">' +
         '<div class="photo-caption"><span class="caption-icon">' + icon('users') + '</span><div><strong></strong><small></small></div></div>' +
-        (slides.length > 1 ? '<span class="slide-count" aria-hidden="true"></span>' : '');
+        (slides.length > 1 ? '<span class="slide-count" aria-hidden="true"></span><div class="slide-controls">' +
+          '<button type="button" data-action="slide-previous" aria-label="Previous photo">' + icon('arrow-left') + '</button>' +
+          '<button type="button" data-action="slide-pause"></button>' +
+          '<button type="button" data-action="slide-next" aria-label="Next photo">' + icon('arrow-right') + '</button></div>' : '');
+      let startX = null;
+      target.addEventListener('touchstart',event => { startX = event.touches[0].clientX; },{passive:true});
+      target.addEventListener('touchend',event => {
+        const distance = startX === null ? 0 : event.changedTouches[0].clientX - startX;
+        startX = null;
+        if (Math.abs(distance) > 45) moveSlide(distance < 0 ? 1 : -1);
+      });
+    }
+    const pause = target.querySelector('[data-action="slide-pause"]');
+    if (pause) {
+      pause.innerHTML = icon(slidesPaused ? 'play' : 'pause');
+      pause.setAttribute('aria-label',slidesPaused ? 'Play slideshow' : 'Pause slideshow');
     }
     const slide = slides[slideIndex];
     const image = target.querySelector('.slide-image');
@@ -253,19 +275,28 @@
     }
     scheduleSlide();
   }
+  // One tap instead of opening a list. The hidden input holds the choice for the filter functions.
+  function filterChips(id,label,all,options) {
+    const chip = (value,text) => '<button type="button" class="chip" data-chip="' + id + '" data-value="' + esc(value) + '" aria-pressed="' + (value === '') + '">' + esc(text) + '</button>';
+    return '<div class="chips" role="group" aria-label="' + esc(label) + '"><input type="hidden" id="' + id + '" value="">' + chip('',all) + options.map(o => chip(o,o)).join('') + '</div>';
+  }
+  function setFilter(id,value) {
+    document.querySelector('#' + id).value = value;
+    document.querySelectorAll('[data-chip="' + id + '"]').forEach(chip => chip.setAttribute('aria-pressed',String(chip.dataset.value === value)));
+  }
+  let teacherToShow = '';
   function coursesPage() {
     const categories = [...new Set(data.courses.map(c => c.category))];
     const shifts = [...new Set(allShifts.filter(item => !item.shift.tba).map(item => shiftLabel(item.shift)))];
     const instructors = [...data.faculty].sort((a,b) => a.name.localeCompare(b.name));
     return '<section class="page-area"><div class="container">' + pageHeading('Our programs','Course catalog','Search programs and compare instructors, class shifts, and enrollment.') +
+      filterChips('category-filter','Category','All categories',categories) +
       '<div class="filter-bar"><div class="field"><label for="course-search">Search courses</label><input id="course-search" type="search" placeholder="Course or instructor"></div>' +
-      '<div class="field"><label for="category-filter">Category</label><select id="category-filter"><option value="">All categories</option>' +
-      categories.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></div>' +
       '<div class="field"><label for="shift-filter">Shifts</label><select id="shift-filter"><option value="">All shifts</option>' +
       shifts.map(s => '<option>' + esc(s) + '</option>').join('') + '</select></div>' +
       '<div class="field"><label for="instructor-filter">Instructor</label><select id="instructor-filter"><option value="">All instructors</option>' +
       instructors.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('') + '</select></div></div>' +
-      '<p class="result-count" id="course-count"></p><div class="course-grid" id="course-results"></div></div></section>';
+      '<div class="result-bar"><p class="result-count" id="course-count" role="status"></p><button class="text-link" type="button" data-action="clear-filters" hidden>Clear filters</button></div><div class="course-grid" id="course-results"></div></div></section>';
   }
   function filterCourses() {
     const search = document.querySelector('#course-search');
@@ -279,6 +310,7 @@
       (!category || c.category === category) && (!shift || c.shifts.some(s => shiftLabel(s) === shift)) &&
       (!instructor || c.shifts.some(s => (!shift || shiftLabel(s) === shift) && shiftTeachers(s,c).includes(instructor))));
     document.querySelector('#course-count').textContent = found.length + (found.length === 1 ? ' course' : ' courses');
+    document.querySelector('[data-action="clear-filters"]').hidden = !(query || category || shift || instructor);
     document.querySelector('#course-results').innerHTML = found.length ? found.map(courseCard).join('') : '<div class="empty-state">No courses match your filters. Try a different search.</div>';
   }
   function schedulePage() {
@@ -287,8 +319,7 @@
       operationsInfo() +
       '<div class="filter-bar"><div class="field"><label for="schedule-course">Course</label><select id="schedule-course"><option value="">All courses</option>' +
       alphabeticalCourses.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select></div>' +
-      '<div class="field"><label for="schedule-shift">Shifts</label><select id="schedule-shift"><option value="">All shifts</option>' +
-      shifts.map(s => '<option>' + esc(s) + '</option>').join('') + '</select></div></div>' +
+      '</div>' + filterChips('schedule-shift','Shifts','All shifts',shifts) +
       '<div class="schedule-list" id="schedule-results"></div></div></section>';
   }
   function filterSchedule() {
@@ -350,11 +381,12 @@
     document.querySelector('.menu-toggle').setAttribute('aria-expanded','false');
     document.querySelector('.menu-toggle').setAttribute('aria-label','Open navigation');
     if (route === 'home') updateSlide();
-    if (route === 'courses') filterCourses();
-    if (route === 'schedule') filterSchedule();
-    if (!site.admissionsOpen) {
-      main.querySelectorAll('[data-action="apply"],[data-apply-course]').forEach(button => { button.hidden = true; });
+    if (route === 'courses') {
+      if (teacherToShow) document.querySelector('#instructor-filter').value = teacherToShow;
+      teacherToShow = '';
+      filterCourses();
     }
+    if (route === 'schedule') filterSchedule();
     window.scrollTo({top:0,behavior:'instant'});
   }
   const closeButton = '<button class="close-button" type="button" data-close aria-label="Close dialog">' + icon('close') + '</button>';
@@ -391,15 +423,17 @@
     const field = admissionDialog.querySelector('#preferred-shift-field');
     if (field) field.hidden = !courseFor(courseId)?.shifts.some(s => s.tba);
   }
+  // Kept while the page is open, so closing the form by accident loses nothing.
+  const applicant = {name:'',email:'',phone:''};
   function openAdmission(courseId = '', shiftId = '') {
     if (!site.admissionsOpen) return;
     if (courseDialog.open) courseDialog.close();
     admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div>' + eyebrow('Admissions') +
       '<h2 id="admission-title">Apply for admission</h2><p>Choose your class and share your contact details.</p></div>' + closeButton + '</div>' +
       '<form id="admission-form"><div class="form-grid">' +
-      '<div class="field full"><label for="app-name">Full name</label><input id="app-name" name="name" autocomplete="name" maxlength="100" required></div>' +
-      '<div class="field"><label for="app-email">Email address</label><input id="app-email" name="email" type="email" autocomplete="email" maxlength="160" required></div>' +
-      '<div class="field"><label for="app-phone">Student WhatsApp number</label><input id="app-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required></div>' +
+      '<div class="field full"><label for="app-name">Full name</label><input id="app-name" name="name" autocomplete="name" maxlength="100" value="' + esc(applicant.name) + '" required></div>' +
+      '<div class="field"><label for="app-email">Email address</label><input id="app-email" name="email" type="email" autocomplete="email" maxlength="160" value="' + esc(applicant.email) + '" required></div>' +
+      '<div class="field"><label for="app-phone">Student WhatsApp number</label><input id="app-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" value="' + esc(applicant.phone) + '" required></div>' +
       '<div class="field full"><label for="app-course">Course</label><select id="app-course" name="course" required><option value="">Select a course</option>' +
       alphabeticalCourses.map(c => '<option value="' + esc(c.id) + '"' + (c.id === courseId ? ' selected' : '') + (!c.shifts.length ? ' disabled' : '') + '>' + esc(c.name + (!c.shifts.length ? ' · No shifts available' : '')) + '</option>').join('') + '</select></div>' +
       '<div class="field full"><label for="app-shift">Shift</label><select id="app-shift" name="shift" required>' + shiftOptions(courseId,shiftId) + '</select></div>' +
@@ -463,6 +497,7 @@
         stored.push({...values,reference,submittedAt:new Date().toISOString(),status:'pending'});
         localStorage.setItem('skill-point-applications',JSON.stringify(stored));
       }
+      Object.assign(applicant,{name:'',email:'',phone:''});
       const chat = whatsappChat(admissionMessage({name:values.name.trim(),course:course.name,time:shiftLabel(shift),days:shift.days || '',
         preferred:values.preferredShift || '',reference}));
       admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div></div>' + closeButton + '</div>' +
@@ -489,13 +524,29 @@
   document.querySelector('#year').textContent = new Date().getFullYear();
   document.addEventListener('click', event => {
     const el = event.target.closest('button,a');
-    if (!el) return;
+    if (!el) {
+      const card = event.target.closest('.course-card');
+      if (card && !String(getSelection())) openCourse(card.dataset.card);
+      return;
+    }
     if (el.hasAttribute('data-close')) { el.closest('dialog')?.close(); return; }
     if (el.dataset.action === 'menu') {
       const open = nav.classList.toggle('open');
       el.setAttribute('aria-expanded',String(open));
       el.setAttribute('aria-label',open ? 'Close navigation' : 'Open navigation');
     } else if (el.dataset.action === 'apply') openAdmission();
+    else if (el.dataset.action === 'slide-previous') moveSlide(-1);
+    else if (el.dataset.action === 'slide-next') moveSlide(1);
+    else if (el.dataset.action === 'slide-pause') { slidesPaused = !slidesPaused; updateSlide(); }
+    else if (el.dataset.action === 'clear-filters') {
+      ['course-search','shift-filter','instructor-filter'].forEach(id => { document.querySelector('#' + id).value = ''; });
+      setFilter('category-filter','');
+      filterCourses();
+      document.querySelector('#course-search').focus();
+    } else if (el.dataset.chip) {
+      setFilter(el.dataset.chip,el.dataset.value);
+      if (el.dataset.chip === 'category-filter') filterCourses(); else filterSchedule();
+    } else if (el.dataset.teacher) { teacherToShow = el.dataset.teacher; location.hash = 'courses'; }
     else if (el.dataset.course) openCourse(el.dataset.course);
     else if (el.dataset.applyCourse) openAdmission(el.dataset.applyCourse,el.dataset.shiftId);
     else if (el.matches('[data-route]')) {
@@ -507,14 +558,15 @@
   });
   let courseSearchTimer;
   document.addEventListener('input', event => {
+    if (event.target.closest('#admission-form') && Object.hasOwn(applicant,event.target.name)) applicant[event.target.name] = event.target.value;
     if (event.target.id === 'course-search') {
       clearTimeout(courseSearchTimer);
       courseSearchTimer = setTimeout(filterCourses,100);
     }
   });
   document.addEventListener('change', event => {
-    if (['category-filter','shift-filter','instructor-filter'].includes(event.target.id)) filterCourses();
-    if (['schedule-course','schedule-shift'].includes(event.target.id)) filterSchedule();
+    if (['shift-filter','instructor-filter'].includes(event.target.id)) filterCourses();
+    if (event.target.id === 'schedule-course') filterSchedule();
     if (event.target.id === 'app-course') {
       document.querySelector('#app-shift').innerHTML = shiftOptions(event.target.value,'');
       updateShiftPreference(event.target.value);
@@ -533,6 +585,9 @@
   window.addEventListener('hashchange',renderRoute);
   document.addEventListener('visibilitychange',scheduleSlide);
   motionPreference.addEventListener('change', event => { slidesPaused = event.matches; updateSlide(); });
+  document.body.classList.toggle('admissions-closed',!site.admissionsOpen);
+  document.body.insertAdjacentHTML('beforeend','<a class="chat-button" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Message us on WhatsApp">' +
+    icon('chat') + '<span>WhatsApp</span></a>');
   renderRoute();
   showDashboardLink();
 })();

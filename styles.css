@@ -180,8 +180,6 @@ figure{margin:0}
 .empty-state{border:1px dashed var(--line);border-radius:12px;padding:35px;text-align:center;color:var(--muted)}
 .schedule-list{display:grid;gap:12px}
 .schedule-time-heading{font-size:22px;margin-top:16px;color:var(--ink)}
-.share-page{max-width:700px}
-.share-message{white-space:pre-wrap;background:var(--cream);border:1px solid var(--line);border-radius:12px;padding:20px;line-height:1.7;margin-bottom:18px}
 .schedule-row{display:grid;grid-template-columns:1.3fr .8fr 1fr .9fr auto;align-items:center;gap:16px;background:#fffefa;border:1px solid var(--line);border-radius:10px;padding:16px}
 .schedule-row h3{font-size:18px}
 .schedule-row small{display:block;color:var(--muted);font-size:11px;font-weight:700}
@@ -369,3 +367,36 @@ figure{margin:0}
 .primary-nav a.dashboard-link{height:auto;padding:8px 14px;border-radius:9px;background:var(--ink);color:white}
 .primary-nav a.dashboard-link:hover{color:var(--gold)}
 @media(max-width:880px){.primary-nav a.dashboard-link{margin-top:8px;padding:12px 14px;justify-content:center}}
+/* Easier browsing */
+.site-header{position:sticky;top:0}
+.button:active,.chip:active{transform:translateY(1px)}
+.course-card{cursor:pointer}
+.course-card:hover .round-link{background:var(--ink);color:white;border-color:var(--ink)}
+button.text-link{padding:0;border:0;background:transparent}
+.faculty-card .text-link{margin-top:8px;font-size:13px}
+a.stat{transition:color .18s}
+a.stat:hover{color:var(--accent-light)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{border:1px solid var(--line);border-radius:22px;background:#fffefa;color:var(--ink);padding:9px 15px;font-size:13px;font-weight:700;white-space:nowrap;transition:background .18s,border-color .18s}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:white}
+.result-bar{display:flex;align-items:center;gap:16px;margin-bottom:13px;min-height:24px}
+.result-bar .result-count{margin:0}
+.slide-controls{position:absolute;z-index:1;right:14px;bottom:17px;display:flex;gap:6px}
+.slide-controls button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid rgba(255,255,255,.7);border-radius:50%;background:var(--paper);color:var(--ink)}
+.slide-controls button:hover{background:var(--gold)}
+.slide-controls .icon{width:16px;height:16px}
+.photo-caption{max-width:calc(100% - 165px)}
+.admissions-closed main [data-action="apply"],.admissions-closed main [data-apply-course]{display:none}
+.chat-button{position:fixed;right:20px;bottom:20px;z-index:4;display:flex;align-items:center;gap:9px;padding:12px 17px;border:1px solid rgba(255,255,255,.35);border-radius:30px;background:var(--ink);color:white;font-size:14px;font-weight:800;box-shadow:var(--shadow);transition:background .18s}
+.chat-button:hover{background:#203c5b}
+.chat-button .icon{color:var(--accent-light)}
+@media(max-width:560px){
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-4px;padding:4px 4px 8px;scrollbar-width:thin}
+  .chip{flex:none;min-height:44px}
+  .slide-controls{right:9px;bottom:10px}
+  .slide-controls button{width:40px;height:40px}
+  .chat-button{right:14px;bottom:14px;padding:15px}
+  .chat-button span{display:none}
+  .footer-bottom{padding-right:76px}
+}

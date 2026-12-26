@@ -14,6 +14,9 @@
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
     check:'<path d="m4 12 5 5L20 6"/>',
     calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+    chat:'<path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.8-5A9 9 0 1 1 21 11z"/><path d="M8 11h8"/>',
+    phone:'<path d="M7 3h3l1.5 5-2.3 2a15 15 0 0 0 4.8 4.8l2-2.3 5 1.5v3c0 2-1.6 4-4 4C10 20 4 14 3 7c0-2 2-4 4-4z"/>',
+    back:'<path d="M20 12H5m6-6-6 6 6 6"/>',
     upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',
     arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'
   };
@@ -215,11 +218,12 @@
   }
   const dialog = document.querySelector('#editor');
   const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'People & access'};
-  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
+  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',courseFilter:'all',appFilter:'all',appSearch:'',settingsTab:'branding',settingsDraft:null};
   const isOwner = () => state.role === 'owner';
   // Matches the server's rules, which are the ones that protect the data.
   const allowedViews = () => isOwner() ? Object.keys(names) : ['overview','courses'];
   let editor = null;
+  let dirty = false;
   let noticeTimer;
   let courseSearchTimer;
   let busy = false;
@@ -242,12 +246,21 @@
     return result;
   }
   const send = (path,method,value) => api(path,{method,body:JSON.stringify(value)});
-  function notice(message,problem = false) {
+  function notice(message,problem = false,undo = null) {
     const el = document.querySelector('#notice');
     el.textContent = message;
     el.className = 'notice visible' + (problem ? ' problem' : '');
+    if (undo) {
+      const undoButton = document.createElement('button');
+      undoButton.type = 'button';
+      undoButton.textContent = 'Undo';
+      undoButton.addEventListener('click',() => { el.className = 'notice'; undo(); });
+      el.append(undoButton);
+    }
+    // A popover stays visible above an open editor.
+    if (el.showPopover) { el.popover = 'manual'; if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); }
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { el.className = 'notice'; },4200);
+    noticeTimer = setTimeout(() => { el.className = 'notice'; },undo ? 9000 : 4200);
   }
   async function loadSite() {
     const result = await api('/api/admin/site');
@@ -448,40 +461,56 @@
     const pending = state.applications.filter(a => a.status === 'pending').length;
     const known = shifts.map(x => enrolled(x.course.id,x.shift.id));
     const review = courses.filter(needsReview).length;
-    const metrics = !isOwner() ? [
-      ['book',courses.length,'Courses'],
-      ['calendar',shifts.filter(x => !x.shift.tba).length,'Scheduled shifts'],
-      ['users',state.site.faculty.length,'Instructors'],
-      ['settings',review,'Courses to review']
-    ] : [
-      ['book',courses.length,'Courses'],
-      ['calendar',shifts.filter(x => !x.shift.tba).length,'Scheduled shifts'],
-      ['users',state.site.faculty.length,'Instructors'],
-      ['clipboard',pending,'Pending applications']
+    const metrics = [
+      ['book',courses.length,'Courses','courses'],
+      ['calendar',shifts.filter(x => !x.shift.tba).length,'Scheduled shifts','courses'],
+      ['users',state.site.faculty.length,'Instructors','faculty'],
+      isOwner() ? ['clipboard',pending,'Pending applications','applications'] : ['settings',review,'Courses to review','courses']
     ];
-    const quick = [
-      ['book','Courses & shifts','Edit courses, shifts and enrollment','courses'],
-      ['users','Faculty','Manage instructor profiles','faculty'],
-      ['clipboard','Admissions','Review student applications','applications'],
-      ['image','Homepage slides','Update homepage images','photos']
-    ].filter(([,,,view]) => allowedViews().includes(view));
     const recent = state.applications.slice(0,4);
+    const open = state.site.site.admissionsOpen;
     return '<div class="welcome"><div class="kicker">' + (isOwner() ? 'Owner' : 'Admin') + ' workspace</div><h1>Welcome to ' + esc(state.site.site.name) +
       '</h1><p>' + (isOwner() ? 'Manage the information students see on your website and review incoming applications.' :
-        'Keep courses and shifts up to date for students.') + '</p>' +
-      '<a class="btn btn-gold" href="#courses">' + icon('book') + ' Manage courses</a></div>' +
-      '<div class="metrics">' + metrics.map(([symbol,value,label]) => '<div class="metric"><div class="metric-icon">' + icon(symbol) +
-        '</div><div class="metric-value">' + value + '</div><div class="metric-label">' + esc(label) + '</div></div>').join('') + '</div>' +
-      '<section class="panel"><div class="panel-head"><div><h2>Quick access</h2><p>Choose an area to update.</p></div></div>' +
-      '<div class="quick-grid">' + quick.map(([symbol,title,desc,view]) => '<a class="quick-link" href="#' + view + '"><span class="metric-icon">' +
-        icon(symbol) + '</span><span><strong>' + esc(title) + '</strong><small>' + esc(desc) + '</small></span></a>').join('') + '</div></section>' +
+        'Keep courses and shifts up to date for students.') + '</p><div class="welcome-actions">' +
+      button('Add course','add-course','','btn-gold','plus') +
+      (isOwner() ? button('Add instructor','add-person','','','plus') + button('Add slide','add-photo','','','plus') : '') + '</div></div>' +
+      '<div class="metrics">' + metrics.map(([symbol,value,label,view]) => {
+        const contents = '<span class="metric-icon">' + icon(symbol) + '</span><span class="metric-value">' + value + '</span><span class="metric-label">' + esc(label) + '</span>';
+        return allowedViews().includes(view) ? '<a class="metric" href="#' + view + '">' + contents + '</a>' : '<div class="metric">' + contents + '</div>';
+      }).join('') + '</div>' +
+      (isOwner() ? '<section class="panel switch-panel"><div><h2>Admissions are ' + (open ? 'open' : 'closed') + '</h2><p>' +
+        (open ? 'Students can apply from the website.' : 'The apply buttons are hidden on the website.') + '</p></div>' +
+        '<label class="check switch"><input type="checkbox" data-toggle-admissions' + (open ? ' checked' : '') + '> Accept applications</label></section>' : '') +
+      todoPanel() +
       (!isOwner() ? '<section class="panel"><div class="panel-head"><div><h2>Your access</h2><p>You can add, edit and remove courses, choose their shifts and assign instructors. ' +
         'An Owner manages everything else.</p></div></div></section>' : '<section class="panel"><div class="panel-head"><div><h2>Recent applications</h2><p>' +
       (known.some(n => n !== null) ? known.reduce((a,b) => a + (b || 0),0) + ' known enrolled students across current shifts.' : 'Applications appear here when students submit them.') +
       '</p></div><a class="btn btn-sm" href="#applications">View all ' + icon('arrow') + '</a></div>' +
       (recent.length ? '<div class="list">' + recent.map(a => '<div class="item-row"><div class="row-main"><h3>' + esc(a.name) +
-        '</h3><p>' + esc(a.courseName || courseName(a.course)) + ' · ' + esc(dateText(a.submittedAt)) + '</p></div>' + statusTag(a.status) +
+        '</h3><p>' + esc(a.courseName || courseName(a.course)) + ' \u00b7 ' + esc(dateText(a.submittedAt)) + '</p></div>' + statusTag(a.status) +
         '</div>').join('') + '</div>' : empty('No applications yet.')) + '</section>');
+  }
+  // What still needs a decision, each with the button that opens the right editor.
+  function todoPanel() {
+    const items = [];
+    const plural = (n,word) => n + ' ' + word + (n === 1 ? '' : 's');
+    if (isOwner()) {
+      const pending = state.applications.filter(a => a.status === 'pending').length;
+      if (pending) items.push([plural(pending,'application') + ' to review','Approve or reject, or assign another class.','<a class="btn btn-sm" href="#applications">Review</a>']);
+      state.site.faculty.filter(p => !(p.availability || []).length).forEach(p => items.push([p.name + ' has no timings',
+        'Add the days and hours this instructor can teach.',button('Add timings','add-timings',p.id,'btn-sm')]));
+    }
+    const review = state.site.courses.filter(needsReview).sort(schedule.sortCourses);
+    review.slice(0,4).forEach(c => {
+      const open = c.shifts.filter(s => !state.assignments.get(s)?.length).length;
+      items.push([c.name + (open ? ': ' + plural(open,'shift') + ' without an instructor' : ': check the instructors'),
+        'Choose another instructor or remove the shift.',button('Fix shifts','manage-shifts',c.id,'btn-sm')]);
+    });
+    if (review.length > 4) items.push([plural(review.length - 4,'more course') + ' to check','See every course with an open shift.',button('Show all','show-review','','btn-sm')]);
+    return '<section class="panel"><div class="panel-head"><div><h2>To do</h2><p>' +
+      (items.length ? 'These items need your attention.' : 'Everything is up to date.') + '</p></div></div>' +
+      (items.length ? '<ul class="todo-list">' + items.map(([title,text,action]) => '<li><div><strong>' + esc(title) + '</strong><span>' + esc(text) +
+        '</span></div>' + action + '</li>').join('') + '</ul>' : '') + '</section>';
   }
   function needsReview(c) {
     return schedule.usesPriority(c) ? c.published !== false && courseRoster(c).length > 0 && c.shifts.some(s => !state.assignments.get(s)?.length) :
@@ -489,7 +518,8 @@
   }
   function courseRows() {
     const query = state.courseSearch.toLowerCase().trim();
-    const courses = state.site.courses.filter(c => !query || (c.name + ' ' + c.category).toLowerCase().includes(query)).sort(schedule.sortCourses);
+    const courses = state.site.courses.filter(c => (!query || (c.name + ' ' + c.category).toLowerCase().includes(query)) &&
+      courseFilters[state.courseFilter](c)).sort(schedule.sortCourses);
     return courses.length ? courses.map(c => {
       const count = c.shifts.filter(s => !s.tba).length;
       const confirmed = [...new Set(c.shifts.flatMap(s => schedule.confirmedTeachers(s,c,state.site,state.assignments)))];
@@ -503,17 +533,29 @@
         ' · ' + (count ? count + ' scheduled shift' + (count === 1 ? '' : 's') : c.shifts.length ? 'Schedule TBA' : 'No shifts') + '</p><div class="tags">' +
         (state.site.site.featuredCourses.includes(c.id) ? tag('Featured') : '') +
         (review ? tag('Review shift assignments','tag-gray') : '') +
-        (c.published === false ? tag('Hidden','tag-gray') : '') + '</div></div><div class="actions">' +
+        '</div><label class="check switch"><input type="checkbox" data-toggle-course="' + esc(c.id) + '"' + (c.published === false ? '' : ' checked') +
+        '> Visible to students<span class="sr-only">: ' + esc(c.name) + '</span></label></div><div class="actions">' +
         button('Edit','edit-course',c.id,'btn-sm','edit') + button('Shifts','manage-shifts',c.id,'btn-sm','calendar') +
         button('Remove','delete-course',c.id,'btn-sm btn-danger','trash') +
         '</div></article>';
-    }).join('') : empty(query ? 'No matching courses.' : 'Add your first course to get started.');
+    }).join('') : empty(state.site.courses.length ? 'No matching courses.' : 'Add your first course to get started.');
+  }
+  const courseFilters = {all:() => true,visible:c => c.published !== false,hidden:c => c.published === false,review:needsReview};
+  function chips(label,action,options,current) {
+    return '<div class="chips" role="group" aria-label="' + esc(label) + '">' + options.map(([id,text,count]) =>
+      '<button type="button" class="chip" data-action="' + action + '" data-id="' + esc(id) + '" aria-pressed="' + (id === current) + '">' + esc(text) +
+      (count === undefined ? '' : ' <span>' + count + '</span>') + '</button>').join('') + '</div>';
+  }
+  function pressChip(el) {
+    el.parentElement.querySelectorAll('.chip').forEach(chip => chip.setAttribute('aria-pressed',String(chip === el)));
   }
   function coursesPage() {
     return pageHead('Academic programs','Courses & shifts','Choose shifts and assign available instructors.',
       button('Add course','add-course','','btn-primary','plus')) +
       '<div class="toolbar"><input class="search" type="search" id="course-search" placeholder="Search courses" aria-label="Search courses" value="' +
-      esc(state.courseSearch) + '"></div><div class="list" id="course-list">' + courseRows() + '</div>';
+      esc(state.courseSearch) + '">' + chips('Filter courses','course-filter',[['all','All'],['visible','Visible'],['hidden','Hidden'],['review','To review']]
+        .map(([id,text]) => [id,text,state.site.courses.filter(courseFilters[id]).length]),state.courseFilter) +
+      '</div><div class="list" id="course-list">' + courseRows() + '</div>';
   }
   function facultyPage() {
     return pageHead('Teaching team','Faculty','Manage instructor profiles and assign them to courses or shifts.',
@@ -521,29 +563,39 @@
       (state.site.faculty.length ? '<div class="people-grid">' + state.site.faculty.map(p =>
         '<article class="person-card">' + (p.image ? '<img src="' + esc(assetUrl(p.image)) + '" alt="">' : '') +
         '<h3>' + esc(p.name) + '</h3><p>' + esc(p.subject) + '</p><p>' +
-        esc(availabilityText(p)) +
+        ((p.availability || []).length ? esc(availabilityText(p)) : tag('No timings yet')) +
         '</p><p>' + esc(state.site.courses.filter(c => assignedToCourse(c,p.id)).map(c => c.name).join(', ') || 'No courses assigned') + '</p><div class="actions">' +
+        ((p.availability || []).length ? '' : button('Add timings','add-timings',p.id,'btn-sm btn-primary','calendar')) +
         button('Edit','edit-person',p.id,'btn-sm','edit') + button('Remove','delete-person',p.id,'btn-sm btn-danger','trash') +
         '</div></article>').join('') + '</div>' : empty('No instructor profiles yet. Add an instructor to assign them to a course.'));
   }
   function applicationRows() {
-    const apps = state.applications.filter(a => state.appFilter === 'all' || a.status === state.appFilter);
+    const query = state.appSearch.toLowerCase().trim();
+    const apps = state.applications.filter(a => (state.appFilter === 'all' || a.status === state.appFilter) &&
+      (!query || [a.name,a.email,a.phone,a.reference,a.courseName || courseName(a.course)].join(' ').toLowerCase().includes(query)));
     if (!apps.length) return empty('No applications in this view.');
     return apps.map(a => '<article class="item-row"><div class="row-main"><h3>' + esc(a.name) + ' ' + statusTag(a.status) +
       '</h3><p>' + esc(a.courseName || courseName(a.course)) + ' · ' + esc(applicationShiftDisplay(a)) + '</p><p>' +
       esc(a.email) + ' · ' + esc(a.phone) + '</p><p>' + esc(a.reference) + ' · ' + esc(dateText(a.submittedAt)) +
       (a.preferredShift ? ' · Prefers ' + esc(a.preferredShift) : '') + '</p></div><div class="actions">' +
+      '<a class="btn btn-sm" href="' + esc(studentChat(a)) + '" target="_blank" rel="noopener noreferrer">' + icon('chat') + 'WhatsApp</a>' +
+      '<a class="btn btn-sm" href="tel:' + esc(String(a.phone || '').replace(/[^\d+]/g,'')) + '">' + icon('phone') + 'Call</a>' +
       (a.status === 'pending' ? button('Assign class','assign',a.reference,'btn-sm') +
         button('Approve','approve',a.reference,'btn-sm btn-primary','check') +
         button('Reject','reject',a.reference,'btn-sm btn-danger') : button('Return to pending','pending',a.reference,'btn-sm')) +
       '</div></article>').join('');
   }
+  function studentChat(a) {
+    const number = String(a.phone || '').replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'92');
+    return 'https://wa.me/' + number + '?text=' + encodeURIComponent('Hello ' + a.name + ', this is ' + state.site.site.name +
+      ' about your application ' + a.reference + ' for ' + (a.courseName || courseName(a.course)) + '.');
+  }
   function applicationsPage() {
     return pageHead('Student applications','Admissions','Review submitted applications and update their status.') +
-      '<div class="toolbar"><label class="field">Status <select id="app-filter">' +
-      ['all','pending','approved','rejected'].map(s => '<option value="' + s + '"' + (state.appFilter === s ? ' selected' : '') + '>' +
-        (s === 'all' ? 'All statuses' : s[0].toUpperCase() + s.slice(1)) + '</option>').join('') + '</select></label></div>' +
-      '<div class="list" id="application-list">' + applicationRows() + '</div>';
+      '<div class="toolbar"><input class="search" type="search" id="app-search" placeholder="Search name, phone or course" aria-label="Search applications" value="' +
+      esc(state.appSearch) + '">' + chips('Filter applications','app-filter',[['all','All'],['pending','Pending'],['approved','Approved'],['rejected','Rejected']]
+        .map(([id,text]) => [id,text,state.applications.filter(a => id === 'all' || a.status === id).length]),state.appFilter) +
+      '</div><div class="list" id="application-list">' + applicationRows() + '</div>';
   }
   function photosPage() {
     const items = state.site.site.heroSlides;
@@ -554,7 +606,9 @@
       esc(state.site.site.slideshowSeconds || 6) + '"><output id="slide-speed-value" for="slide-speed">' +
       esc(state.site.site.slideshowSeconds || 6) + ' seconds</output><button class="btn btn-primary" type="submit">Save speed</button></div></form>' +
       (items.length ? '<div class="photo-grid">' + items.map((p,i) => '<article class="photo-card"><img src="' + esc(assetUrl(p.image)) +
-        '" alt=""><div><h3>' + esc(p.title) + '</h3><p>' + esc(p.caption) + '</p><div class="actions">' +
+        '" alt=""><span class="photo-order">' + (i + 1) + '</span><div><h3>' + esc(p.title) + '</h3><p>' + esc(p.caption) + '</p><div class="actions">' +
+        '<button type="button" class="btn btn-sm" data-action="slide-back" data-id="' + i + '" aria-label="Move ' + esc(p.title) + ' earlier"' + (i === 0 ? ' disabled' : '') + '>' + icon('back') + '</button>' +
+        '<button type="button" class="btn btn-sm" data-action="slide-next" data-id="' + i + '" aria-label="Move ' + esc(p.title) + ' later"' + (i === items.length - 1 ? ' disabled' : '') + '>' + icon('arrow') + '</button>' +
         button('Edit','edit-photo',i,'btn-sm','edit') + button('Remove','delete-photo',i,'btn-sm btn-danger','trash') +
         '</div></div></article>').join('') + '</div>' : empty('No photos added yet.'));
   }
@@ -564,7 +618,7 @@
     return '<label class="field' + (full ? ' full' : '') + '"><span class="field-label">' + esc(label) + '</span>' + control + '</label>';
   }
   function check(label,name,value) {
-    return '<label class="check full"><input type="checkbox" name="' + esc(name) + '"' + (value ? ' checked' : '') + '> ' + esc(label) + '</label>';
+    return '<label class="check switch full"><input type="checkbox" name="' + esc(name) + '"' + (value ? ' checked' : '') + '> ' + esc(label) + '</label>';
   }
   function selectField(label,name,value,options,full = false) {
     return '<label class="field' + (full ? ' full' : '') + '"><span class="field-label">' + esc(label) + '</span><select name="' + esc(name) + '">' +
@@ -599,63 +653,94 @@
     if (pin) link.href = pin;
     form.querySelector('[data-map-search]').href = mapSearchUrl({mapsQuery:val('mapsQuery'),locationName:val('locationName'),address:val('address')});
   }
+  function mediaTiles(files,value) {
+    return files.map(f => '<button type="button" class="media-tile" data-media="' + esc(f) + '" aria-pressed="' + (f === value) + '" aria-label="' +
+      esc(f ? f.split('/').pop() : 'No image') + '">' + (f ? '<img src="' + esc(assetUrl(f)) + '" alt="" loading="lazy">' : 'No image') + '</button>').join('');
+  }
   function mediaPicker(label,name,value) {
-    const files = [...new Set([value,...state.media].filter(Boolean))];
-    return '<div class="field"><span class="field-label">' + esc(label) + '</span><div class="media-picker">' +
+    const files = ['',...new Set([value,...state.media].filter(Boolean))];
+    return '<div class="field"><span class="field-label">' + esc(label) + '</span><div class="media-picker' + (name.startsWith('logo') ? ' media-logo' : '') + '">' +
       (value ? '<img class="media-preview" src="' + esc(assetUrl(value)) + '" alt="">' : '<img class="media-preview" alt="" hidden>') +
-      '<select name="' + esc(name) + '" data-media-select aria-label="' + esc(label) + '"><option value="">No image</option>' +
-      files.map(f => '<option value="' + esc(f) + '"' + (f === value ? ' selected' : '') + '>' + esc(f.split('/').pop()) + '</option>').join('') +
-      '</select><label class="upload">' + icon('upload') + ' Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload></label>' +
+      '<select name="' + esc(name) + '" data-media-select hidden>' +
+      files.map(f => '<option value="' + esc(f) + '"' + (f === (value || '') ? ' selected' : '') + '>' + esc(f) + '</option>').join('') +
+      '</select><details class="media-library"><summary>Choose from saved images</summary><div class="media-grid" role="group" aria-label="' + esc(label) + '">' +
+      mediaTiles(files,value || '') + '</div></details><label class="upload">' + icon('upload') + ' Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload></label>' +
       '<small>JPG, PNG or WebP, up to 5 MB.</small></div></div>';
+  }
+  function heroPreview(s) {
+    const color = (key,fallback) => /^#[0-9a-f]{6}$/i.test(s.theme?.[key] || '') ? s.theme[key] : fallback;
+    return '<div style="background:' + color('cream','#f6f3e9') + ';color:' + color('ink','#102740') + '"><small style="color:' + color('accent','#876600') + '">' +
+      esc(s.heroEyebrow) + '</small><strong>' + esc(s.heroTitle) + ' <em style="color:' + color('gold','#dfb53a') + '">' + esc(s.heroHighlight) + '</em></strong><p>' +
+      esc(s.heroDescription) + '</p><span style="background:' + color('gold','#dfb53a') + '">Apply for admission</span></div>';
+  }
+  const settingsTabs = [['branding','Branding'],['homepage','Homepage'],['admissions','Admissions & hours'],['contact','Contact'],['location','Location'],['colors','Colors']];
+  function showSettingsTab(id) {
+    state.settingsTab = id;
+    document.querySelectorAll('[data-tab-panel]').forEach(panel => { panel.hidden = panel.dataset.tabPanel !== id; });
+    document.querySelectorAll('.settings-tabs .chip').forEach(chip => chip.setAttribute('aria-pressed',String(chip.dataset.id === id)));
+  }
+  function updateSettingsDraft(form) {
+    state.settingsDraft = readSettings(form);
+    updateMapLinks(form);
+    form.querySelectorAll('[data-hero-preview]').forEach(el => { el.innerHTML = heroPreview(state.settingsDraft.site); });
+    form.querySelector('.save-bar').classList.add('dirty');
+    form.querySelector('#save-state').textContent = 'You have unsaved changes';
+    form.querySelector('[data-action="discard-settings"]').hidden = false;
   }
   function settingsPage() {
     const draft = state.settingsDraft || {site:state.site.site,contact:state.site.contact};
     const s = draft.site, c = draft.contact;
-    return pageHead('Site configuration','Website settings','Update branding, homepage text, contact details, and the color palette.') +
-      (state.settingsDraft ? '<p class="tag">Unsaved settings</p><div class="divider"></div>' : '') +
-      '<form id="settings-form"><details class="advanced-settings"><summary>Branding & homepage</summary><section class="settings-card"><h2>Institute identity</h2><p>Names and logos appear across the public website.</p>' +
-      '<div class="field-grid">' + field('Institute name','name',s.name,'text',true,'required maxlength="100"') +
-      field('Short name','shortName',s.shortName,'text',true,'required maxlength="60"') +
-      field('Brand first part','brandLead',s.brandLead,'text',false,'required maxlength="24"') +
-      field('Brand accent part','brandAccent',s.brandAccent,'text',false,'maxlength="24"') +
-      field('Brand subtitle','brandSub',s.brandSub,'text',true,'maxlength="30"') +
-      mediaPicker('Header logo','logoMark',s.logoMark) + mediaPicker('Footer logo','logoFull',s.logoFull) + '</div></section>' +
-      '<section class="settings-card"><h2>Homepage</h2><p>Set the introduction and footer message.</p><div class="field-grid">' +
-      field('Welcome label','heroEyebrow',s.heroEyebrow,'text',true,'required') +
-      field('Main heading','heroTitle',s.heroTitle,'text',false,'required') +
-      field('Highlighted heading','heroHighlight',s.heroHighlight,'text',false,'required') +
-      field('Introduction','heroDescription',s.heroDescription,'textarea',true,'required') +
-      field('Footer message','footerText',s.footerText,'text',true) +
-      check('Accept admission applications','admissionsOpen',s.admissionsOpen) + '</div></section></details>' +
-      '<section class="settings-card"><h2>Institute hours & classes</h2><p>These details appear on the website. Leave specific operating days blank until confirmed.</p><div class="field-grid">' +
-      field('Opening time','op-opens',s.operations?.opens,'time',false,'required') +
-      field('Closing time','op-closes',s.operations?.closes,'time',false,'required') +
-      field('Days per week','op-daysPerWeek',s.operations?.daysPerWeek,'number',false,'required min="1" max="7"') +
-      '<p class="hint full">There are seven one-hour shifts from 3:00 PM to 10:00 PM.</p>' +
-      field('Operating days (optional)','op-days',s.operations?.days,'text',true,'placeholder="Enter confirmed days"') + '</div></section>' +
-      '<details class="advanced-settings"><summary>Homepage sections & text</summary><section class="settings-card"><h2>Homepage sections</h2><p>Choose which sections appear below the course introduction.</p><div class="field-grid">' +
-      [['Featured courses','featured'],['Faculty','faculty'],['Admission banner','admissionsBanner'],['Contact details','contact']]
-        .map(([label,key]) => check(label,'section-' + key,s.sections?.[key] !== false)).join('') + '</div></section>' +
-      '<section class="settings-card"><h2>Homepage section text</h2><p>Set the headings and descriptions for each section.</p><div class="field-grid">' +
-      [['Featured courses','featured'],['Faculty','faculty'],['Admission banner','admissions'],['Contact','contact']]
-        .map(([label,key]) => field(label + ' heading','copy-' + key + 'Title',s.homeCopy?.[key + 'Title'],'text',false) +
-          field(label + ' description','copy-' + key + 'Description',s.homeCopy?.[key + 'Description'],'textarea',false)).join('') + '</div></section></details>' +
-      '<section class="settings-card"><h2>Contact details</h2><p>These details appear on the contact page and footer.</p><div class="field-grid">' +
-      field('Phone','phone',c.phone,'tel',false,'required') + field('WhatsApp number with country code','whatsapp',c.whatsapp,'text',false,'required') +
-      field('Social handle','socialHandle',c.socialHandle,'text',true) +
-      field('Instagram link','instagram',c.instagram,'url',false) + field('Facebook link','facebook',c.facebook,'url',false) + '</div></section>' +
-      '<section class="settings-card"><h2>Location & Google Maps</h2><p>Set the name and address shown on the website. To add a pin, open Google Maps, select the place, choose Share, then paste its link below.</p><div class="field-grid">' +
-      field('Location name','locationName',c.locationName,'text',true,'required') +
-      field('Street address','address',c.address,'textarea',true,'required') +
-      field('Google Maps search or plus code (optional)','mapsQuery',c.mapsQuery,'text',true) +
-      field('Google Maps share link','mapsUrl',c.mapsUrl,'url',true) + '</div>' +
-      '<div class="actions map-actions"><a class="btn" data-map-search href="' + esc(mapSearchUrl(c)) + '" target="_blank" rel="noopener noreferrer">Open Google Maps search ' + icon('external') + '</a>' +
-      '<a class="btn" data-map-pin href="' + esc(mapShareUrl(c.mapsUrl)) + '" target="_blank" rel="noopener noreferrer"' + (mapShareUrl(c.mapsUrl) ? '' : ' hidden') + '>Open pin ' + icon('external') + '</a></div></section>' +
-      '<details class="advanced-settings"><summary>Color palette</summary><section class="settings-card"><h2>Website colors</h2><p>Choose the colors used by the public website.</p><div class="field-grid">' +
-      [['Ink','ink'],['Accent text','accent'],['Gold buttons and heading highlight','gold'],['Page background','paper'],['Section background','cream']]
-        .map(([label,key]) => field(label,'theme-' + key,s.theme[key],'color')).join('') + '</div></section></details>' +
-      '<div class="form-actions"><button class="btn btn-primary" type="submit">' + icon('check') + ' Save website settings</button></div>' +
-      '<p class="error" id="settings-error" role="alert"></p></form>';
+    const panel = (id,html) => '<div data-tab-panel="' + id + '"' + (state.settingsTab === id ? '' : ' hidden') + '>' + html + '</div>';
+    const card = (title,text,html) => '<section class="settings-card"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>' + html + '</section>';
+    const grid = html => '<div class="field-grid">' + html + '</div>';
+    const preview = '<div class="hero-preview" data-hero-preview aria-hidden="true">' + heroPreview(s) + '</div>';
+    const dirty = Boolean(state.settingsDraft);
+    return pageHead('Site configuration','Website settings','Choose a section, make your changes, then save once.') +
+      '<div class="settings-tabs">' + chips('Settings sections','settings-tab',settingsTabs,state.settingsTab) + '</div>' +
+      '<form id="settings-form" novalidate>' +
+      panel('branding',card('Institute identity','Names and logos appear across the public website.',grid(
+        field('Institute name','name',s.name,'text',true,'required maxlength="100"') +
+        field('Short name','shortName',s.shortName,'text',true,'required maxlength="60"') +
+        field('Brand first part','brandLead',s.brandLead,'text',false,'required maxlength="24"') +
+        field('Brand accent part','brandAccent',s.brandAccent,'text',false,'maxlength="24"') +
+        field('Brand subtitle','brandSub',s.brandSub,'text',true,'maxlength="30"') +
+        mediaPicker('Header logo','logoMark',s.logoMark) + mediaPicker('Footer logo','logoFull',s.logoFull)))) +
+      panel('homepage',card('Introduction','The first thing visitors read. The preview updates as you type.',preview + grid(
+        field('Welcome label','heroEyebrow',s.heroEyebrow,'text',true,'required') +
+        field('Main heading','heroTitle',s.heroTitle,'text',false,'required') +
+        field('Highlighted heading','heroHighlight',s.heroHighlight,'text',false,'required') +
+        field('Introduction','heroDescription',s.heroDescription,'textarea',true,'required') +
+        field('Footer message','footerText',s.footerText,'text',true))) +
+        card('Homepage sections','Turn a section off to hide it, or change its heading and description.',
+          [['Featured courses','featured','featured'],['Faculty','faculty','faculty'],['Admission banner','admissionsBanner','admissions'],['Contact details','contact','contact']]
+            .map(([label,section,key]) => '<div class="section-row">' + check(label,'section-' + section,s.sections?.[section] !== false) + grid(
+              field('Heading','copy-' + key + 'Title',s.homeCopy?.[key + 'Title'],'text',true,'aria-label="' + label + ' heading"') +
+              field('Description','copy-' + key + 'Description',s.homeCopy?.[key + 'Description'],'text',true,'aria-label="' + label + ' description"')) + '</div>').join(''))) +
+      panel('admissions',card('Admissions','When this is off, the apply buttons are hidden on the website.',check('Accept admission applications','admissionsOpen',s.admissionsOpen)) +
+        card('Institute hours & classes','These details appear on the website. Leave specific operating days blank until confirmed.',grid(
+          field('Opening time','op-opens',s.operations?.opens,'time',false,'required') +
+          field('Closing time','op-closes',s.operations?.closes,'time',false,'required') +
+          field('Days per week','op-daysPerWeek',s.operations?.daysPerWeek,'number',false,'required min="1" max="7"') +
+          field('Operating days (optional)','op-days',s.operations?.days,'text',false,'placeholder="Enter confirmed days"') +
+          '<p class="hint full">There are seven one-hour shifts from 3:00 PM to 10:00 PM.</p>'))) +
+      panel('contact',card('Contact details','These details appear on the contact page and footer.',grid(
+        field('Phone','phone',c.phone,'tel',false,'required') + field('WhatsApp number with country code','whatsapp',c.whatsapp,'text',false,'required') +
+        field('Social handle','socialHandle',c.socialHandle,'text',true) +
+        field('Instagram link','instagram',c.instagram,'url',false) + field('Facebook link','facebook',c.facebook,'url',false)))) +
+      panel('location',card('Location & Google Maps','Set the name and address shown on the website. To add a pin, open Google Maps, select the place, choose Share, then paste its link below.',grid(
+        field('Location name','locationName',c.locationName,'text',true,'required') +
+        field('Street address','address',c.address,'textarea',true,'required') +
+        field('Google Maps search or plus code (optional)','mapsQuery',c.mapsQuery,'text',true) +
+        field('Google Maps share link','mapsUrl',c.mapsUrl,'url',true)) +
+        '<div class="actions map-actions"><a class="btn" data-map-search href="' + esc(mapSearchUrl(c)) + '" target="_blank" rel="noopener noreferrer">Open Google Maps search ' + icon('external') + '</a>' +
+        '<a class="btn" data-map-pin href="' + esc(mapShareUrl(c.mapsUrl)) + '" target="_blank" rel="noopener noreferrer"' + (mapShareUrl(c.mapsUrl) ? '' : ' hidden') + '>Open pin ' + icon('external') + '</a></div>')) +
+      panel('colors',card('Website colors','Choose the colors used by the public website.',preview + grid(
+        [['Ink','ink'],['Accent text','accent'],['Gold buttons and heading highlight','gold'],['Page background','paper'],['Section background','cream']]
+          .map(([label,key]) => field(label,'theme-' + key,s.theme[key],'color')).join('')))) +
+      '<div class="save-bar' + (dirty ? ' dirty' : '') + '"><div><strong id="save-state">' + (dirty ? 'You have unsaved changes' : 'All changes saved') + '</strong>' +
+      '<p class="error" id="settings-error" role="alert"></p></div><div class="actions">' +
+      '<button type="button" class="btn" data-action="discard-settings"' + (dirty ? '' : ' hidden') + '>Discard</button>' +
+      '<button class="btn btn-primary" type="submit">' + icon('check') + ' Save settings</button></div></div></form>';
   }
   function adminSettingsPage() {
     const rows=state.adminUsers.map(user=>{
@@ -676,7 +761,9 @@
   function render() {
     if (!state.site) return;
     const requested = location.hash.slice(1) || 'overview';
-    state.view = allowedViews().includes(requested) ? requested : 'overview';
+    const view = allowedViews().includes(requested) ? requested : 'overview';
+    const moved = view !== state.view;
+    state.view = view;
     document.querySelector('#crumb-current').textContent = names[state.view];
     document.querySelector('#brand-name').textContent = state.site.site.shortName;
     document.title = names[state.view] + ' | ' + state.site.site.name;
@@ -689,12 +776,21 @@
     badge.hidden = !pending;
     badge.textContent = pending;
     workspace.innerHTML = ({overview,courses:coursesPage,faculty:facultyPage,applications:applicationsPage,photos:photosPage,settings:settingsPage,admin:adminSettingsPage}[state.view])();
+    if (moved) window.scrollTo(0,0);
+    const sideNav = document.querySelector('.side-nav');
+    sideNav.scrollLeft = sideNav.querySelector('[aria-current="page"]').offsetLeft - 16;
   }
   function showEditor(kind,id,html) {
     editor = {kind,id};
+    dirty = false;
     dialog.innerHTML = '<div class="dialog-body">' + html + '</div>';
     if (kind === 'course' || kind === 'shifts') refreshSlots(dialog.querySelector('form'));
     if (!dialog.open) dialog.showModal();
+  }
+  function closeEditor() {
+    if (dirty && !confirm('Close without saving your changes?')) return;
+    dirty = false;
+    dialog.close();
   }
   function editorHead(title,description = '') {
     return '<div class="dialog-head"><div><div class="kicker">Editor</div><h2 id="editor-title">' + esc(title) + '</h2>' +
@@ -702,8 +798,8 @@
       icon('close') + '</button></div>';
   }
   function editorActions(label) {
-    return '<p class="error" id="editor-error" role="alert"></p><div class="form-actions">' +
-      button('Cancel','close') + '<button class="btn btn-primary" type="submit">' + icon('check') + ' ' + esc(label) + '</button></div>';
+    return '<div class="editor-foot"><p class="error" id="editor-error" role="alert"></p><div class="form-actions">' +
+      button('Cancel','close') + '<button class="btn btn-primary" type="submit">' + icon('check') + ' ' + esc(label) + '</button></div></div>';
   }
   function openShifts(id) {
     const course = state.site.courses.find(c => c.id === id);
@@ -751,6 +847,54 @@
       (p.availability || []).map(availabilityBlock).join('') + '</div>' +
       button('Add availability','add-availability','','btn-sm','plus') + editorActions('Save instructor') + '</form>');
   }
+  function openTimings(id) {
+    openPerson(id);
+    const list = dialog.querySelector('#availability-list');
+    if (!list.children.length) addAvailability(list);
+    list.scrollIntoView({block:'center'});
+  }
+  // Starts with the full teaching day, which is quicker to trim than to type.
+  function addAvailability(list) {
+    list.insertAdjacentHTML('beforeend',availabilityBlock({start:schedule.slots[0].start,end:'22:00'}));
+    dirty = true;
+  }
+  async function toggleCourse(id,visible) {
+    const next = clone(state.site);
+    const course = next.courses.find(c => c.id === id);
+    course.published = visible;
+    if (!await saveSite(next,course.name + (visible ? ' is visible to students.' : ' is hidden from students.'),false)) render();
+    document.querySelector('[data-toggle-course="' + CSS.escape(id) + '"]')?.focus();
+  }
+  async function toggleAdmissions(open) {
+    const next = clone(state.site);
+    next.site.admissionsOpen = open;
+    if (await saveSite(next,open ? 'Admissions are open.' : 'Admissions are closed.',false)) {
+      if (state.settingsDraft) state.settingsDraft.site.admissionsOpen = open;
+    } else render();
+    document.querySelector('[data-toggle-admissions]')?.focus();
+  }
+  async function moveSlide(index,step) {
+    const next = clone(state.site), items = photoItems(next), target = index + step;
+    if (!items[index] || !items[target]) return;
+    [items[index],items[target]] = [items[target],items[index]];
+    if (await saveSite(next,'Slide order saved.',false)) {
+      const same = document.querySelector('[data-action="' + (step < 0 ? 'slide-back' : 'slide-next') + '"][data-id="' + target + '"]');
+      (same?.disabled ? same.parentElement.querySelector('button:not(:disabled)') : same)?.focus();
+    }
+  }
+  async function updateApplication(reference,status) {
+    const app = state.applications.find(a => a.reference === reference);
+    if (!app || busy) return;
+    const previous = app.status;
+    busy = true;
+    try {
+      await send('/api/admin/applications/' + encodeURIComponent(reference),'POST',{status});
+      await Promise.all([loadApplications(),loadSite()]);
+      render();
+      notice(app.name + (status === 'pending' ? ' is pending again.' : ' ' + status + '.'),false,() => updateApplication(reference,previous));
+    } catch (error) { notice(error.message,true); }
+    finally { busy = false; }
+  }
   function photoItems(site = state.site) { return site.site.heroSlides; }
   function openPhoto(index = '') {
     const p = index === '' ? {title:'',caption:'',alt:'',image:'assets/study-group.jpg'} : photoItems()[Number(index)];
@@ -787,7 +931,7 @@
     else notice(message,true);
   }
   async function saveSite(next,message,close = true) {
-    if (busy) return false;
+    if (busy) { notice('Still saving. Try again in a moment.',true); return false; }
     busy = true;
     try {
       await send('/api/admin/site?version=' + encodeURIComponent(state.version || ''),'PUT',next);
@@ -954,11 +1098,19 @@
     return {site,contact};
   }
   async function submitSettings(form) {
+    const invalid = [...form.elements].find(el => el.willValidate && !el.checkValidity());
+    if (invalid) {
+      showSettingsTab(invalid.closest('[data-tab-panel]').dataset.tabPanel);
+      invalid.reportValidity();
+      return;
+    }
     const draft = readSettings(form);
     if (clockMinutes(draft.site.operations.closes) <= clockMinutes(draft.site.operations.opens)) {
+      showSettingsTab('admissions');
       formError('Closing time must be after opening time.'); return;
     }
     if (draft.contact.mapsUrl && !mapShareUrl(draft.contact.mapsUrl)) {
+      showSettingsTab('location');
       formError('Paste a Google Maps share link, or leave the link blank to use the search.'); return;
     }
     const next = clone(state.site);
@@ -986,30 +1138,20 @@
       state.media.push(result.path);
       const select = picker.querySelector('select');
       select.add(new Option(file.name,result.path,true,true));
+      const tiles = picker.querySelector('.media-grid');
+      tiles.querySelectorAll('.media-tile').forEach(tile => tile.setAttribute('aria-pressed','false'));
+      tiles.firstElementChild.insertAdjacentHTML('afterend',mediaTiles([result.path],result.path));
       const image = picker.querySelector('img');
       image.src = assetUrl(result.path);
       image.hidden = false;
       const settings = input.closest('#settings-form');
-      if (settings) state.settingsDraft = readSettings(settings);
-      notice('Image uploaded. Save the editor to publish it.');
+      if (settings) updateSettingsDraft(settings);
+      else dirty = true;
+      notice('Image uploaded. Save to publish it.');
     } catch (error) { notice(error.message,true); }
     input.value = '';
   }
   async function performConfirmed(action,id) {
-    if (['approve','reject','pending'].includes(action)) {
-      if (busy) return;
-      busy = true;
-      try {
-        const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending';
-        await send('/api/admin/applications/' + encodeURIComponent(id),'POST',{status});
-        await Promise.all([loadApplications(),loadSite()]);
-        dialog.close();
-        render();
-        notice('Application updated.');
-      } catch (error) { formError(error.message); }
-      finally { busy = false; }
-      return;
-    }
     const next = clone(state.site);
     if (action === 'delete-course') {
       next.courses = next.courses.filter(c => c.id !== id);
@@ -1024,7 +1166,19 @@
     const el = event.target.closest('[data-action]');
     if (!el || !state.site) return;
     const action = el.dataset.action, id = el.dataset.id || '';
-    if (action === 'close') { dialog.close(); return; }
+    if (action === 'close') { closeEditor(); return; }
+    if (action === 'course-filter') { state.courseFilter = id; pressChip(el); document.querySelector('#course-list').innerHTML = courseRows(); return; }
+    if (action === 'app-filter') { state.appFilter = id; pressChip(el); document.querySelector('#application-list').innerHTML = applicationRows(); return; }
+    if (action === 'settings-tab') { showSettingsTab(id); return; }
+    if (action === 'show-review') { state.courseFilter = 'review'; state.courseSearch = ''; location.hash = 'courses'; return; }
+    if (action === 'discard-settings') {
+      if (!confirm('Discard your unsaved settings?')) return;
+      state.settingsDraft = null;
+      render();
+      return;
+    }
+    if (action === 'add-timings') { openTimings(id); return; }
+    if (action === 'slide-back' || action === 'slide-next') { await moveSlide(Number(id),action === 'slide-back' ? -1 : 1); return; }
     if (action === 'add-course') openCourse();
     else if (action === 'edit-course') openCourse(id);
     else if (action === 'manage-shifts') openShifts(id);
@@ -1048,6 +1202,7 @@
         if (target < 0 || target >= ids.length) return;
         [ids[index],ids[target]] = [ids[target],ids[index]];
       }
+      dirty = true;
       refreshPriority(form,ids);
       refreshSlots(form);
       if (action === 'substitute-up' || action === 'substitute-down') {
@@ -1064,22 +1219,31 @@
     } else if (action === 'delete-photo') {
       confirmAction('Remove slide?','This removes the image from the homepage slideshow.','delete-photo',id,'Remove slide');
     } else if (['approve','reject','pending'].includes(action)) {
-      const verb = action === 'pending' ? 'Return to pending' : action === 'approve' ? 'Approve' : 'Reject';
-      confirmAction(verb + ' application?','Update the status of application ' + id + '?',action,id,verb);
+      await updateApplication(id,action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending');
     } else if (action === 'set-admin-role') await changeAdminRole(id,'admin');
     else if (action === 'set-owner-role') await changeAdminRole(id,'owner');
     else if (action === 'remove-admin') await removeAdmin(id);
     else if (action === 'confirm') await performConfirmed(el.dataset.next,id);
     else if (action === 'add-availability') {
-      const list = dialog.querySelector('#availability-list');
-      const temp = document.createElement('div');
-      temp.innerHTML = availabilityBlock();
-      list.append(temp.firstElementChild);
+      addAvailability(dialog.querySelector('#availability-list'));
     } else if (action === 'remove-availability') {
       el.closest('[data-availability]').remove();
+      dirty = true;
     }
   });
+  document.addEventListener('click',event => {
+    const tile = event.target.closest('[data-media]');
+    if (!tile) return;
+    const select = tile.closest('.media-picker').querySelector('select');
+    select.value = tile.dataset.media;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  });
   document.addEventListener('input',event => {
+    if (dialog.contains(event.target)) dirty = true;
+    if (event.target.id === 'app-search') {
+      state.appSearch = event.target.value;
+      document.querySelector('#application-list').innerHTML = applicationRows();
+    }
     if (event.target.matches('#course-form [name="name"]')) refreshSlots(event.target.closest('form'));
     if (event.target.id === 'slide-speed') document.querySelector('#slide-speed-value').textContent = event.target.value + ' seconds';
     if (event.target.id === 'course-search') {
@@ -1091,10 +1255,14 @@
       },100);
     }
     const form = event.target.closest('#settings-form');
-    if (form) { state.settingsDraft = readSettings(form); updateMapLinks(form); }
+    if (form) updateSettingsDraft(form);
   });
   document.addEventListener('change',event => {
     const el = event.target;
+    if (el.id === 'show-password') { loginForm.password.type = el.checked ? 'text' : 'password'; return; }
+    if (el.matches('[data-toggle-course]')) { toggleCourse(el.dataset.toggleCourse,el.checked); return; }
+    if (el.matches('[data-toggle-admissions]')) { toggleAdmissions(el.checked); return; }
+    if (dialog.contains(el)) dirty = true;
     const slotForm = el.closest('#course-form, #shift-form');
     if (slotForm && ['all-slots','slot-enabled','main-instructor'].includes(el.name)) {
       if (el.name === 'all-slots') slotForm.querySelectorAll('[name="slot-enabled"]').forEach(box => { box.checked = el.checked; });
@@ -1106,39 +1274,44 @@
       const image = el.closest('.media-picker').querySelector('img');
       image.hidden = !el.value;
       if (el.value) image.src = assetUrl(el.value);
-    }
-    if (el.id === 'app-filter') {
-      state.appFilter = el.value;
-      document.querySelector('#application-list').innerHTML = applicationRows();
+      el.closest('.media-picker').querySelectorAll('.media-tile').forEach(tile => tile.setAttribute('aria-pressed',String(tile.dataset.media === el.value)));
     }
     if (el.matches('#assignment-form [name="course"]')) {
       dialog.querySelector('[name="shift"]').innerHTML = assignmentShifts(el.value);
     }
     const form = el.closest('#settings-form');
-    if (form) { state.settingsDraft = readSettings(form); updateMapLinks(form); }
+    if (form) updateSettingsDraft(form);
   });
   document.addEventListener('submit',event => {
     const form = event.target;
     if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form','password-form'].includes(form.id)) return;
     event.preventDefault();
-    if (form.id === 'admin-access-form') inviteAdmin(form);
-    if (form.id === 'password-form') submitPassword(form);
-    if (form.id === 'course-form') submitCourse(form);
-    if (form.id === 'shift-form') submitShifts();
-    if (form.id === 'person-form') submitPerson(form);
-    if (form.id === 'photo-form') submitPhoto(form);
-    if (form.id === 'slide-speed-form') {
-      const next = clone(state.site);
-      next.site.slideshowSeconds = Math.max(3,Math.min(30,Number(formValue(form,'seconds')) || 6));
-      saveSite(next,'Slideshow speed saved.',false);
-    }
-    if (form.id === 'settings-form') submitSettings(form);
-    if (form.id === 'assignment-form') submitAssignment(form);
+    const handlers = {'admin-access-form':inviteAdmin,'password-form':submitPassword,'course-form':submitCourse,'shift-form':submitShifts,'person-form':submitPerson,
+      'photo-form':submitPhoto,'settings-form':submitSettings,'assignment-form':submitAssignment,'slide-speed-form':submitSpeed};
+    whileSaving(event.submitter || form.querySelector('[type="submit"]'),() => handlers[form.id](form));
+  });
+  function submitSpeed(form) {
+    const next = clone(state.site);
+    next.site.slideshowSeconds = Math.max(3,Math.min(30,Number(formValue(form,'seconds')) || 6));
+    return saveSite(next,'Slideshow speed saved.',false);
+  }
+  // Shows progress on the pressed button and prevents a second press.
+  async function whileSaving(control,task) {
+    const label = control.innerHTML;
+    control.disabled = true;
+    control.textContent = 'Saving...';
+    try { await task(); }
+    finally { control.disabled = false; control.innerHTML = label; }
+  }
+  dialog.addEventListener('cancel',event => {
+    if (event.target !== dialog) return;
+    event.preventDefault();
+    closeEditor();
   });
   dialog.addEventListener('click',event => {
     if (event.target !== dialog) return;
     const box = dialog.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeEditor();
   });
   window.addEventListener('beforeunload',event => {
     if (state.settingsDraft) { event.preventDefault(); event.returnValue = ''; }

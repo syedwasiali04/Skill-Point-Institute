@@ -366,3 +366,6 @@ figure{margin:0}
   .footer-contact{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .footer-contact a{overflow-wrap:anywhere}
 }
+.primary-nav a.dashboard-link{height:auto;padding:8px 14px;border-radius:9px;background:var(--ink);color:white}
+.primary-nav a.dashboard-link:hover{color:var(--gold)}
+@media(max-width:880px){.primary-nav a.dashboard-link{margin-top:8px;padding:12px 14px;justify-content:center}}

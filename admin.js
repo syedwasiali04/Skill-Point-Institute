@@ -34,9 +34,35 @@
   }
   function saveSession(data) {
     const expires=Number(data.expires_at)||Math.floor(Date.now()/1000)+(Number(data.expires_in)||3600);
+    markActive();
     localStorage.setItem(SESSION_KEY,JSON.stringify({access_token:data.access_token,refresh_token:data.refresh_token||'',expires_at:expires}));
   }
-  const clearSession=()=>localStorage.removeItem(SESSION_KEY);
+  const clearSession=()=>{localStorage.removeItem(SESSION_KEY);localStorage.removeItem(ACTIVE_KEY);};
+  // Signs out after an hour without activity, shared by every open tab.
+  const ACTIVE_KEY='sp_last_active', IDLE_LIMIT=60*60*1000;
+  const markActive=()=>localStorage.setItem(ACTIVE_KEY,String(Date.now()));
+  const isIdle=()=>{const last=Number(localStorage.getItem(ACTIVE_KEY));return Boolean(last)&&Date.now()-last>IDLE_LIMIT;};
+  let lastMark=0;
+  function trackActivity() {
+    if(!readSession()||Date.now()-lastMark<15000)return;
+    if(isIdle()){expireIdle();return;}
+    lastMark=Date.now();
+    markActive();
+  }
+  function expireIdle() {
+    const session=readSession();
+    clearSession();
+    resetState();
+    showLogin('You were signed out after an hour without activity.');
+    if(session)authRequest('logout?scope=local','POST',null,session.access_token).catch(()=>{});
+  }
+  ['pointerdown','keydown'].forEach(type=>document.addEventListener(type,trackActivity,true));
+  setInterval(()=>{if(readSession()&&isIdle())expireIdle();},30000);
+  function passwordProblem(value) {
+    if(value.length<10)return 'Use at least 10 characters.';
+    if(!/[a-z]/.test(value)||!/[A-Z]/.test(value)||!/\d/.test(value))return 'Use a capital letter, a small letter and a number.';
+    return '';
+  }
   function requestError(message,status) { const error=new Error(message); error.status=status; return error; }
   async function authRequest(path,method,body,token) {
     let response;
@@ -63,7 +89,7 @@
   }
   function showLogin(message='') {
     if(dialog.open)dialog.close();
-    document.querySelector('#login-heading').textContent='Admin sign in';
+    document.querySelector('#login-heading').textContent='Sign in';
     loginError.textContent=message;
     loginMessage.textContent='';
     loginForm.hidden=false;
@@ -80,6 +106,8 @@
   }
   async function startAdmin() {
     if(!readSession()){showLogin();return;}
+    if(isIdle()){expireIdle();return;}
+    markActive();
     try {
       const session=await api('/api/admin/session');
       state.role=session.role||'admin';
@@ -91,21 +119,26 @@
     }
     loginPanel.hidden=true;
     adminShell.hidden=false;
-    document.querySelector('#admin-settings-link').hidden=state.role!=='owner';
+    document.querySelectorAll('[data-view]').forEach(link=>{link.hidden=!allowedViews().includes(link.dataset.view);});
     document.querySelector('#signed-in-as').textContent=state.email||'Signed in';
+    document.querySelector('#user-initial').textContent=(state.email[0]||'S').toUpperCase();
+    document.querySelector('#user-role').textContent=isOwner()?'Owner':'Admin';
     try {
-      await Promise.all([loadSite(),loadApplications(),loadMedia(),...(state.role==='owner'?[loadAdminUsers()]:[])]);
+      await Promise.all([loadSite(),loadMedia(),...(isOwner()?[loadApplications(),loadAdminUsers()]:[])]);
       render();
     } catch(error) {
       workspace.innerHTML='<div class="empty">Dashboard could not load. '+esc(error.message)+'</div>';
     }
   }
+  function resetState() {
+    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',settingsDraft:null});
+    workspace.innerHTML='<div class="loading">Loading dashboard...</div>';
+  }
   async function signOut() {
     if(state.settingsDraft&&!confirm('Sign out and discard your unsaved settings?'))return;
     const session=readSession();
     clearSession();
-    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',settingsDraft:null});
-    workspace.innerHTML='<div class="loading">Loading dashboard...</div>';
+    resetState();
     showLogin();
     if(session)await authRequest('logout?scope=local','POST',null,session.access_token).catch(()=>{});
   }
@@ -146,6 +179,8 @@
     event.preventDefault();
     const error=document.querySelector('#setup-password-error');
     error.textContent='';
+    const problem=passwordProblem(setupForm.password.value);
+    if(problem){error.textContent=problem;return;}
     if(setupForm.password.value!==setupForm.confirmPassword.value){error.textContent='Passwords do not match.';return;}
     try {
       await authRequest('user','PUT',{password:setupForm.password.value},await accessToken());
@@ -156,22 +191,34 @@
   });
   document.querySelector('#sign-out').addEventListener('click',signOut);
   document.querySelector('#change-password').addEventListener('click',()=>{
-    showEditor('password','',editorHead('Change password','Use at least 8 characters.')+'<form id="password-form"><div class="field-grid">'+
-      field('New password','password','','password',true,'required minlength="8" autocomplete="new-password"')+
-      field('Confirm password','confirmPassword','','password',true,'required minlength="8" autocomplete="new-password"')+
-      '</div>'+editorActions('Save password')+'</form>');
+    showEditor('password','',editorHead('Change password','Use at least 10 characters with a capital letter, a small letter and a number.')+'<form id="password-form"><div class="field-grid">'+
+      field('Current password','currentPassword','','password',true,'required autocomplete="current-password"')+
+      field('New password','password','','password',true,'required minlength="10" autocomplete="new-password"')+
+      field('Confirm new password','confirmPassword','','password',true,'required minlength="10" autocomplete="new-password"')+
+      '</div><p class="hint">Other devices signed in to this account will be signed out.</p>'+editorActions('Save password')+'</form>');
   });
   async function submitPassword(form) {
+    const problem=passwordProblem(form.password.value);
+    if(problem){formError(problem);return;}
     if(form.password.value!==form.confirmPassword.value){formError('Passwords do not match.');return;}
     try {
-      await authRequest('user','PUT',{password:form.password.value},await accessToken());
+      // Signing in again proves that the person at the keyboard knows the current password.
+      saveSession(await authRequest('token?grant_type=password','POST',{email:state.email,password:form.currentPassword.value}).catch(error=>{
+        throw error.status===400?requestError('The current password is not correct.',400):error;
+      }));
+      const token=await accessToken();
+      await authRequest('user','PUT',{password:form.password.value},token);
+      await authRequest('logout?scope=others','POST',null,token).catch(()=>{});
       dialog.close();
       notice('Password changed.');
     } catch(error) { formError(error.message); }
   }
   const dialog = document.querySelector('#editor');
-  const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'Admin settings'};
+  const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'People & access'};
   const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',appFilter:'all',settingsDraft:null};
+  const isOwner = () => state.role === 'owner';
+  // Matches the server's rules, which are the ones that protect the data.
+  const allowedViews = () => isOwner() ? Object.keys(names) : ['overview','courses'];
   let editor = null;
   let noticeTimer;
   let courseSearchTimer;
@@ -400,7 +447,13 @@
     const shifts = courses.flatMap(c => c.shifts.map(s => ({course:c,shift:s})));
     const pending = state.applications.filter(a => a.status === 'pending').length;
     const known = shifts.map(x => enrolled(x.course.id,x.shift.id));
-    const metrics = [
+    const review = courses.filter(needsReview).length;
+    const metrics = !isOwner() ? [
+      ['book',courses.length,'Courses'],
+      ['calendar',shifts.filter(x => !x.shift.tba).length,'Scheduled shifts'],
+      ['users',state.site.faculty.length,'Instructors'],
+      ['settings',review,'Courses to review']
+    ] : [
       ['book',courses.length,'Courses'],
       ['calendar',shifts.filter(x => !x.shift.tba).length,'Scheduled shifts'],
       ['users',state.site.faculty.length,'Instructors'],
@@ -411,22 +464,28 @@
       ['users','Faculty','Manage instructor profiles','faculty'],
       ['clipboard','Admissions','Review student applications','applications'],
       ['image','Homepage slides','Update homepage images','photos']
-    ];
+    ].filter(([,,,view]) => allowedViews().includes(view));
     const recent = state.applications.slice(0,4);
-    return '<div class="welcome"><div class="kicker">ADMIN WORKSPACE</div><h1>Welcome to ' + esc(state.site.site.name) +
-      '</h1><p>Manage the information students see on your website and review incoming applications.</p>' +
+    return '<div class="welcome"><div class="kicker">' + (isOwner() ? 'Owner' : 'Admin') + ' workspace</div><h1>Welcome to ' + esc(state.site.site.name) +
+      '</h1><p>' + (isOwner() ? 'Manage the information students see on your website and review incoming applications.' :
+        'Keep courses and shifts up to date for students.') + '</p>' +
       '<a class="btn btn-gold" href="#courses">' + icon('book') + ' Manage courses</a></div>' +
       '<div class="metrics">' + metrics.map(([symbol,value,label]) => '<div class="metric"><div class="metric-icon">' + icon(symbol) +
         '</div><div class="metric-value">' + value + '</div><div class="metric-label">' + esc(label) + '</div></div>').join('') + '</div>' +
       '<section class="panel"><div class="panel-head"><div><h2>Quick access</h2><p>Choose an area to update.</p></div></div>' +
       '<div class="quick-grid">' + quick.map(([symbol,title,desc,view]) => '<a class="quick-link" href="#' + view + '"><span class="metric-icon">' +
         icon(symbol) + '</span><span><strong>' + esc(title) + '</strong><small>' + esc(desc) + '</small></span></a>').join('') + '</div></section>' +
-      '<section class="panel"><div class="panel-head"><div><h2>Recent applications</h2><p>' +
+      (!isOwner() ? '<section class="panel"><div class="panel-head"><div><h2>Your access</h2><p>You can add, edit and remove courses, choose their shifts and assign instructors. ' +
+        'An Owner manages everything else.</p></div></div></section>' : '<section class="panel"><div class="panel-head"><div><h2>Recent applications</h2><p>' +
       (known.some(n => n !== null) ? known.reduce((a,b) => a + (b || 0),0) + ' known enrolled students across current shifts.' : 'Applications appear here when students submit them.') +
       '</p></div><a class="btn btn-sm" href="#applications">View all ' + icon('arrow') + '</a></div>' +
       (recent.length ? '<div class="list">' + recent.map(a => '<div class="item-row"><div class="row-main"><h3>' + esc(a.name) +
         '</h3><p>' + esc(a.courseName || courseName(a.course)) + ' · ' + esc(dateText(a.submittedAt)) + '</p></div>' + statusTag(a.status) +
-        '</div>').join('') + '</div>' : empty('No applications yet.')) + '</section>';
+        '</div>').join('') + '</div>' : empty('No applications yet.')) + '</section>');
+  }
+  function needsReview(c) {
+    return schedule.usesPriority(c) ? c.published !== false && courseRoster(c).length > 0 && c.shifts.some(s => !state.assignments.get(s)?.length) :
+      c.shifts.some(s => shiftTeacherIds(s,c).length > schedule.confirmedTeachers(s,c,state.site,state.assignments).length);
   }
   function courseRows() {
     const query = state.courseSearch.toLowerCase().trim();
@@ -434,11 +493,10 @@
     return courses.length ? courses.map(c => {
       const count = c.shifts.filter(s => !s.tba).length;
       const confirmed = [...new Set(c.shifts.flatMap(s => schedule.confirmedTeachers(s,c,state.site,state.assignments)))];
-      const review = schedule.usesPriority(c) ? c.published !== false && courseRoster(c).length > 0 && c.shifts.some(s => !state.assignments.get(s)?.length) :
-        c.shifts.some(s => shiftTeacherIds(s,c).length > schedule.confirmedTeachers(s,c,state.site,state.assignments).length);
+      const review = needsReview(c);
       const priority = schedule.priority(c);
       const instructorSummary = schedule.usesPriority(c) ?
-        'Main: ' + instructor(priority.main) + (priority.substitutes.length ? ' · ' + priority.substitutes.length + ' substitutes' : '') :
+        'Main: ' + instructor(priority.main) + (priority.substitutes.length ? ' · ' + priority.substitutes.length + (priority.substitutes.length === 1 ? ' substitute' : ' substitutes') : '') :
         instructorNames(confirmed);
       return '<article class="item-row"><img class="thumb" src="' + esc(assetUrl(c.image || 'assets/computer.jpg')) + '" alt="">' +
         '<div class="row-main"><h3>' + esc(c.name) + '</h3><p>' + esc(c.category) + ' · ' + esc(instructorSummary) +
@@ -607,21 +665,21 @@
         button('Remove access','remove-admin',user.email,'btn-sm btn-danger');
       return '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+actions+'</div></article>';
     }).join('');
-    return pageHead('Access control','Admin settings','Invite people by email and choose whether they receive Admin or Owner access.')+
+    return pageHead('Access control','People & access','Choose who can open this dashboard and what they can change.')+
       '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>New people receive an email link to choose a password. People who already have an account receive a sign-in link.</p><div class="field-grid">'+
       field('Email address','email','','email',false,'required autocomplete="email"')+
-      selectField('Access level','role','admin',[['admin','Admin'],['owner','Owner']])+
+      selectField('Access level','role','admin',[['admin','Admin: courses and shifts only'],['owner','Owner: full control']])+
       '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
-      '<section class="panel"><div class="panel-head"><div><h2>People with access</h2><p>Owners can manage access. Admins can manage the website.</p></div></div>'+
+      '<section class="panel"><div class="panel-head"><div><h2>People with access</h2><p>Owners control everything. Admins can change courses and shifts only.</p></div></div>'+
       (rows?'<div class="list">'+rows+'</div>':empty('No admin accounts yet.'))+'</section>';
   }
   function render() {
     if (!state.site) return;
     const requested = location.hash.slice(1) || 'overview';
-    state.view = Object.hasOwn(names,requested) ? requested : 'overview';
+    state.view = allowedViews().includes(requested) ? requested : 'overview';
     document.querySelector('#crumb-current').textContent = names[state.view];
     document.querySelector('#brand-name').textContent = state.site.site.shortName;
-    document.title = names[state.view] + ' | ' + state.site.site.name + ' Admin';
+    document.title = names[state.view] + ' | ' + state.site.site.name;
     document.querySelectorAll('[data-view]').forEach(a => {
       if (a.dataset.view === state.view) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
@@ -665,7 +723,7 @@
       field('Duration','duration',c.duration,'text',false,'placeholder="e.g. 4 months"') +
       field('Description','description',c.description,'textarea',true,'required') +
       '</div>' + priorityEditor(c) + '<div class="field-grid">' +
-      check('Feature on homepage','featured',state.site.site.featuredCourses.includes(c.id)) +
+      (isOwner() ? check('Feature on homepage','featured',state.site.site.featuredCourses.includes(c.id)) : '') +
       check('Visible to students','published',c.published !== false) +
       mediaPicker('Course image','image',c.image) + '</div><div class="divider"></div>' +
       slotGrid(c) + editorActions('Save course') + '</form>');
@@ -795,7 +853,9 @@
     applyPriority(c,p);
     const index = next.courses.findIndex(x => x.id === c.id);
     if (index < 0) next.courses.push(c); else next.courses[index] = c;
-    if (!form.querySelector('[name="featured"]').checked) next.site.featuredCourses = next.site.featuredCourses.filter(id => id !== c.id);
+    const featured = form.querySelector('[name="featured"]');
+    if (!featured) { /* Only an Owner chooses homepage courses. */ }
+    else if (!featured.checked) next.site.featuredCourses = next.site.featuredCourses.filter(id => id !== c.id);
     else if (!next.site.featuredCourses.includes(c.id)) next.site.featuredCourses.push(c.id);
     await saveSite(next,'Course saved.');
   }

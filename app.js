@@ -122,6 +122,24 @@
       .catch(() => { serverAvailable = false; });
   }
 
+  // Only people signed in to the dashboard get a link to it. The dashboard itself always asks the server for permission.
+  async function showDashboardLink() {
+    let session = null;
+    try { session = JSON.parse(localStorage.getItem('sp_session') || 'null'); } catch { }
+    const active = Number(localStorage.getItem('sp_last_active'));
+    if (!session?.access_token || !active || Date.now() - active > 60 * 60 * 1000) return;
+    if (session.expires_at * 1000 > Date.now()) {
+      const response = await fetch(window.SP_CONFIG.apiBase + '/api/admin/session',
+        {headers:{apikey:window.SP_CONFIG.publishableKey,Authorization:'Bearer ' + session.access_token}}).catch(() => null);
+      if (!response?.ok) return;
+    }
+    const link = document.createElement('a');
+    link.className = 'dashboard-link';
+    link.href = 'admin.html';
+    link.textContent = 'Dashboard';
+    nav.append(link);
+  }
+
   const eyebrow = (text, name = 'spark') => '<div class="eyebrow">' + icon(name) + esc(text) + '</div>';
   const heading = (kicker, title, description, link) =>
     '<div class="section-heading"><div>' + eyebrow(kicker) + '<h2>' + esc(title) + '</h2><p>' + esc(description) + '</p></div>' +
@@ -539,5 +557,6 @@
   document.addEventListener('visibilitychange',scheduleSlide);
   motionPreference.addEventListener('change', event => { slidesPaused = event.matches; updateSlide(); });
   renderRoute();
+  showDashboardLink();
 })();
 

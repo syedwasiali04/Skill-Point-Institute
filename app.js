@@ -114,7 +114,6 @@
   let currentRoute = '';
   let serverAvailable = false;
   let serverCheck = Promise.resolve();
-  let shareDraft = null;
 
   if (location.protocol === 'http:' || location.protocol === 'https:') {
     serverCheck = fetch(window.SP_CONFIG.apiBase+'/api/status',{headers:{apikey:window.SP_CONFIG.publishableKey}}).then(r => r.ok ? r.json() : null)
@@ -333,7 +332,7 @@
       icon('arrow-up-right') + '</a><small>' + (contact.mapsUrl ? 'Opens the institute’s map pin.' : 'Searches Google Maps for the provided address.') +
       '</small></div></div></div></section>';
   }
-  const pages = {home,courses:coursesPage,schedule:schedulePage,faculty:facultyPage,contact:contactPage,share:sharePage};
+  const pages = {home,courses:coursesPage,schedule:schedulePage,faculty:facultyPage,contact:contactPage};
   function renderRoute() {
     const requested = location.hash.slice(1);
     if (requested === 'main') { main.focus(); return; }
@@ -346,7 +345,7 @@
       else a.removeAttribute('aria-current');
     });
     document.title = (route === 'home' ? site.name + ' | ' + site.heroTitle + ' ' + site.heroHighlight :
-      ({courses:'Course catalog',schedule:'Class schedule',faculty:'Faculty',contact:'Contact',share:'Share application'}[route] + ' | ' + site.name));
+      ({courses:'Course catalog',schedule:'Class schedule',faculty:'Faculty',contact:'Contact'}[route] + ' | ' + site.name));
     nav.classList.remove('open');
     document.querySelector('.menu-toggle').setAttribute('aria-expanded','false');
     document.querySelector('.menu-toggle').setAttribute('aria-label','Open navigation');
@@ -407,7 +406,7 @@
       '<div class="field full" id="preferred-shift-field" hidden><label for="preferred-shift">Preferred shift (optional)</label>' +
       '<select id="preferred-shift" name="preferredShift"><option value="">No preference</option><option>Morning</option><option>Evening</option></select></div>' +
       '<div class="field full"><label class="consent"><input type="checkbox" name="consent" required> I agree to share these details with the institute for my application.</label></div></div>' +
-      '<p class="form-note">After submitting, a new page will open with a message you can share on WhatsApp.</p><p class="form-error" role="alert"></p>' +
+      '<p class="form-note">After submitting, WhatsApp opens with your message ready. Press send there to share it with us.</p><p class="form-error" role="alert"></p>' +
       '<button class="button button-dark" type="submit">Submit application ' + icon('arrow-right') + '</button></form></div>';
     admissionDialog.showModal();
     updateShiftPreference(courseId);
@@ -427,34 +426,12 @@
       'Application reference: ' + draft.reference
     ].filter(Boolean).join('\n');
   }
-  function openSharePage(tab = null) {
-    if (!shareDraft) return;
-    const page = tab || window.open('about:blank','_blank');
-    if (page) {
-      try {
-        page.sessionStorage.setItem('skill-point-share',JSON.stringify(shareDraft));
-        const url = new URL(location.href);
-        url.hash = 'share';
-        page.location.replace(url.href);
-        return;
-      } catch { /* Use this tab if a new page cannot be opened. */ }
-    }
-    sessionStorage.setItem('skill-point-share',JSON.stringify(shareDraft));
-    location.hash = 'share';
-  }
-  function sharePage() {
-    let draft = null;
-    try { draft = JSON.parse(sessionStorage.getItem('skill-point-share') || 'null'); } catch { }
-    if (!draft) return '<section class="page-area"><div class="container">' +
-      pageHeading('Admissions','Share application','Submit an application to prepare a WhatsApp message.') +
-      '<a class="button button-dark" href="#home">Back to home</a></div></section>';
-    const message = admissionMessage(draft);
-    return '<section class="page-area"><div class="container share-page">' +
-      pageHeading('Admissions','Share on WhatsApp','Review your message, then send it to Skill Point Institute.') +
-      '<div class="share-message">' + esc(message) + '</div><div class="button-row">' +
-      '<a class="button button-dark" href="' + esc(whatsappUrl + '?text=' + encodeURIComponent(message)) +
-      '" target="_blank" rel="noopener noreferrer">Open WhatsApp ' + icon('arrow-up-right') + '</a>' +
-      '<a class="button button-outline" href="#home">Back to home</a></div></div></section>';
+  const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  // Phones open the WhatsApp app, computers open WhatsApp Web. WhatsApp always leaves the final send to the person.
+  function whatsappChat(message) {
+    const number = whatsappUrl.split('/').pop();
+    return isPhone ? whatsappUrl + '?text=' + encodeURIComponent(message) :
+      'https://web.whatsapp.com/send?phone=' + number + '&text=' + encodeURIComponent(message);
   }
   async function submitAdmission(form) {
     const values = Object.fromEntries(new FormData(form));
@@ -469,8 +446,9 @@
     submit.disabled = true;
     submit.textContent = 'Submitting…';
     error.textContent = '';
-    const shareTab = window.open('about:blank','_blank');
-    if (shareTab) { shareTab.document.title = 'Preparing application'; shareTab.document.body.textContent = 'Preparing your WhatsApp message…'; }
+    // Opened during the click so that the browser does not block it. Phones switch to the app from this page instead.
+    const chatTab = isPhone ? null : window.open('about:blank','_blank');
+    if (chatTab) { chatTab.opener = null; chatTab.document.title = 'Opening WhatsApp'; chatTab.document.body.textContent = 'Opening WhatsApp...'; }
     try {
       await serverCheck;
       let reference;
@@ -485,17 +463,17 @@
         stored.push({...values,reference,submittedAt:new Date().toISOString(),status:'pending'});
         localStorage.setItem('skill-point-applications',JSON.stringify(stored));
       }
-      shareDraft = {name:values.name.trim(),course:course.name,time:shiftLabel(shift),days:shift.days || '',
-        preferred:values.preferredShift || '',reference};
+      const chat = whatsappChat(admissionMessage({name:values.name.trim(),course:course.name,time:shiftLabel(shift),days:shift.days || '',
+        preferred:values.preferredShift || '',reference}));
       admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div></div>' + closeButton + '</div>' +
         '<div class="success-box"><span class="caption-icon">' + icon('check') + '</span><h2 id="admission-title">Application ' +
         (serverAvailable ? 'submitted' : 'saved locally') + '</h2><p>' + esc(course.name) + ' · ' + esc(shiftLabel(shift)) +
         '</p><p>Reference: <strong>' + esc(reference) + '</strong></p><p>' +
         (serverAvailable ? 'The institute can now review your application.' : 'Send the WhatsApp message to share your application with the institute.') +
-        '</p><p>Share your prepared message on the WhatsApp page.</p><button class="button button-dark" type="button" data-action="share-application">Share on WhatsApp ' + icon('arrow-up-right') + '</button></div></div>';
-      if (shareTab) openSharePage(shareTab);
+        '</p><p>Press send in WhatsApp to share your message. If WhatsApp did not open, use this button.</p><a class="button button-dark" href="' + esc(chat) + '" target="_blank" rel="noopener noreferrer">Open WhatsApp ' + icon('arrow-up-right') + '</a></div></div>';
+      (chatTab || window).location.href = chat;
     } catch (err) {
-      if (shareTab) shareTab.close();
+      if (chatTab) chatTab.close();
       error.textContent = err.message || 'Unable to submit your application. Please try again.';
       submit.disabled = false;
       submit.innerHTML = 'Submit application ' + icon('arrow-right');
@@ -518,7 +496,6 @@
       el.setAttribute('aria-expanded',String(open));
       el.setAttribute('aria-label',open ? 'Close navigation' : 'Open navigation');
     } else if (el.dataset.action === 'apply') openAdmission();
-    else if (el.dataset.action === 'share-application') openSharePage();
     else if (el.dataset.course) openCourse(el.dataset.course);
     else if (el.dataset.applyCourse) openAdmission(el.dataset.applyCourse,el.dataset.shiftId);
     else if (el.matches('[data-route]')) {

@@ -56,7 +56,7 @@ window.INSTITUTE_DATA = {
     {"id":"zoya","name":"Miss Zoya","subject":"Classes 5 to 10 tuition","bio":"","image":"","availability":[]}
   ],
   "courses": [
-    {"id":"cit","mainInstructor":null,"substituteInstructors":[],"name":"CIT","category":"Technology","image":"assets/computer.jpg","teacher":null,"duration":"4 months","description":"Build practical skills in computer information technology and everyday digital tools.","shifts":[
+    {"id":"cit","mainInstructor":null,"substituteInstructors":[],"name":"CIT","category":"Technology","image":"assets/cover-cit.jpg","teacher":null,"duration":"4 months","description":"Build practical skills in computer information technology and everyday digital tools.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -65,7 +65,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"dit","mainInstructor":null,"substituteInstructors":[],"name":"DIT","category":"Technology","image":"assets/workshop.jpg","teacher":null,"duration":"4 months","description":"Develop a foundation in information technology through practical computer coursework.","shifts":[
+    {"id":"dit","mainInstructor":null,"substituteInstructors":[],"name":"DIT","category":"Technology","image":"assets/cover-dit.jpg","teacher":null,"duration":"4 months","description":"Develop a foundation in information technology through practical computer coursework.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -74,7 +74,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"web-development","mainInstructor":null,"substituteInstructors":[],"name":"Web Development","category":"Technology","image":"assets/learning.jpg","teacher":null,"duration":"4 months","description":"Learn to build responsive websites and work with core web technologies.","shifts":[
+    {"id":"web-development","mainInstructor":null,"substituteInstructors":[],"name":"Web Development","category":"Technology","image":"assets/cover-web-development.jpg","teacher":null,"duration":"4 months","description":"Learn to build responsive websites and work with core web technologies.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -83,7 +83,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"graphic","mainInstructor":null,"substituteInstructors":[],"name":"Graphic Designing","category":"Creative","image":"assets/studio.jpg","teacher":null,"duration":"4 months","description":"Explore visual design, typography, layout, and creative tools.","shifts":[
+    {"id":"graphic","mainInstructor":null,"substituteInstructors":[],"name":"Graphic Designing","category":"Creative","image":"assets/cover-graphic-designing.jpg","teacher":null,"duration":"4 months","description":"Explore visual design, typography, layout, and creative tools.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -92,7 +92,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"accounting","mainInstructor":null,"substituteInstructors":[],"name":"Computerized Accounting","category":"Business","image":"assets/accounting.jpg","teacher":null,"duration":"2 months","description":"Practice digital bookkeeping, financial records, and accounting software workflows.","shifts":[
+    {"id":"accounting","mainInstructor":null,"substituteInstructors":[],"name":"Computerized Accounting","category":"Business","image":"assets/cover-accounting.jpg","teacher":null,"duration":"2 months","description":"Practice digital bookkeeping, financial records, and accounting software workflows.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -101,7 +101,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"english","mainInstructor":null,"substituteInstructors":[],"name":"English Language","category":"Language","image":"assets/english.jpg","teacher":null,"duration":"4 months","description":"Build confidence in speaking, listening, reading, and writing.","shifts":[
+    {"id":"english","mainInstructor":null,"substituteInstructors":[],"name":"English Language","category":"Language","image":"assets/cover-english.jpg","teacher":null,"duration":"4 months","description":"Build confidence in speaking, listening, reading, and writing.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -110,7 +110,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"sqa","mainInstructor":null,"substituteInstructors":[],"name":"Software Quality Assurance (SQA)","category":"Technology","image":"assets/discussion.jpg","teacher":null,"duration":"4 months","formats":["Manual","Automation"],"description":"Learn manual and automated software testing, test cases, and defect reporting.","shifts":[
+    {"id":"sqa","mainInstructor":null,"substituteInstructors":[],"name":"Software Quality Assurance (SQA)","category":"Technology","image":"assets/cover-software-testing.jpg","teacher":null,"duration":"4 months","formats":["Manual","Automation"],"description":"Learn manual and automated software testing, test cases, and defect reporting.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -119,7 +119,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"arabic","mainInstructor":null,"substituteInstructors":[],"name":"Arabic Language","category":"Language","image":"assets/library.jpg","teachers":[],"duration":"4 months","description":"Study Arabic language at Skill Point Institute.","shifts":[
+    {"id":"arabic","mainInstructor":null,"substituteInstructors":[],"name":"Arabic Language","category":"Language","image":"assets/cover-arabic.jpg","teachers":[],"duration":"4 months","description":"Study Arabic language at Skill Point Institute.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -128,7 +128,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"computer-science-tuition","mainInstructor":"faiza","substituteInstructors":["esha"],"name":"Computer Science Tuition","category":"Tuition","image":"assets/computer.jpg","teachers":["faiza","esha"],"duration":"4 months","description":"Tuition classes in Computer Science.","shifts":[
+    {"id":"computer-science-tuition","mainInstructor":"faiza","substituteInstructors":["esha"],"name":"Computer Science Tuition","category":"Tuition","image":"assets/cover-computer-science.jpg","teachers":["faiza","esha"],"duration":"4 months","description":"Tuition classes in Computer Science.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -137,7 +137,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null,"teachers":["faiza"]},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null,"teachers":["faiza"]}
     ]},
-    {"id":"commerce-tuition","mainInstructor":"naveed","substituteInstructors":[],"name":"Commerce Tuition","category":"Tuition","image":"assets/accounting.jpg","teachers":["naveed"],"duration":"4 months","description":"Tuition classes in Commerce.","shifts":[
+    {"id":"commerce-tuition","mainInstructor":"naveed","substituteInstructors":[],"name":"Commerce Tuition","category":"Tuition","image":"assets/cover-commerce.jpg","teachers":["naveed"],"duration":"4 months","description":"Tuition classes in Commerce.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
@@ -146,7 +146,7 @@ window.INSTITUTE_DATA = {
       {"id":"shift-2000","name":"8:00 PM – 9:00 PM","start":"20:00","time":"8:00 PM – 9:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-2100","name":"9:00 PM – 10:00 PM","start":"21:00","time":"9:00 PM – 10:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null}
     ]},
-    {"id":"classes-5-10-tuition","mainInstructor":"zoya","substituteInstructors":[],"name":"Classes 5 to 10 Tuition","category":"Tuition","image":"assets/english.jpg","teachers":["zoya"],"duration":"4 months","description":"Tuition for students in classes 5 to 10.","shifts":[
+    {"id":"classes-5-10-tuition","mainInstructor":"zoya","substituteInstructors":[],"name":"Classes 5 to 10 Tuition","category":"Tuition","image":"assets/cover-school-tuition.jpg","teachers":["zoya"],"duration":"4 months","description":"Tuition for students in classes 5 to 10.","shifts":[
       {"id":"shift-1500","name":"3:00 PM – 4:00 PM","start":"15:00","time":"3:00 PM – 4:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1600","name":"4:00 PM – 5:00 PM","start":"16:00","time":"4:00 PM – 5:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},
       {"id":"shift-1700","name":"5:00 PM – 6:00 PM","start":"17:00","time":"5:00 PM – 6:00 PM","days":null,"tba":false,"enrolled":null,"capacity":null},

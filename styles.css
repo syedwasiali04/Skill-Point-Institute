@@ -400,3 +400,62 @@ a.stat:hover{color:var(--accent-light)}
   .chat-button span{display:none}
   .footer-bottom{padding-right:76px}
 }
+/* Course covers and hands-on homepage */
+.course-image,.course-grid .course-image{height:auto;aspect-ratio:30/19}
+.dialog-photo,.course-dialog .dialog-photo{height:auto;aspect-ratio:2/1}
+.hero-photo{height:clamp(300px,28vw,430px)}
+.interests{margin-top:24px}
+.interests p{margin-bottom:9px;font-size:13px;font-weight:800}
+.interests>div{display:flex;flex-wrap:wrap;gap:8px}
+.interests .chip:hover{background:var(--gold);border-color:var(--gold)}
+.avatar-letter{display:grid;place-items:center;background:var(--ink);color:var(--accent-light);font-size:15px;font-weight:800;line-height:1}
+.faculty-card .avatar-letter{width:68px;height:68px;border-radius:10px 26px 10px 10px;font-size:29px}
+.faculty-card:nth-child(even) .avatar-letter{background:var(--gold);color:var(--ink)}
+.faculty-card{transition:border-color .18s,box-shadow .18s}
+.faculty-card:hover{border-color:#cbb354;box-shadow:var(--shadow)}
+.admission-banner{padding:44px 46px;border:0;border-radius:15px 75px 15px 15px;background:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0/36px 100%,var(--ink);color:var(--paper)}
+.admission-banner p{color:#c3d0d2}
+.lab{padding-block:58px 62px;background:linear-gradient(rgba(16,39,64,.055) 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,rgba(16,39,64,.055) 1px,transparent 1px) 0 0/36px 100%,var(--paper)}
+.lab+.container{padding-top:4px}
+.lab-inner{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);gap:clamp(30px,4.5vw,70px);align-items:center}
+.lab h2{margin:10px 0 12px;font-size:clamp(34px,3.4vw,50px);line-height:1.06;text-wrap:balance}
+.lab-intro>p{color:var(--muted)}
+.lab-tasks{display:grid;gap:8px;margin-top:20px}
+.lab-tasks button{display:flex;align-items:center;gap:11px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#fffefa;color:var(--ink);font-size:14px;font-weight:800;text-align:left;transition:border-color .18s,transform .18s}
+.lab-tasks button:hover{border-color:var(--ink);transform:translateX(3px)}
+.lab-tasks span{display:grid;place-items:center;flex:none;width:24px;height:24px;border:2px solid #cbb354;border-radius:50%}
+.lab-tasks .icon{width:14px;height:14px;stroke-width:3;opacity:0}
+.lab-tasks .done span{border-color:var(--gold);background:var(--gold)}
+.lab-tasks .done .icon{opacity:1}
+.lab-intro .lab-status{min-height:23px;margin-top:12px;color:var(--ink);font-size:14px;font-weight:800}
+.lab-links{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:6px}
+.lab-stage{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start}
+.lab-window{overflow:hidden;border-radius:13px;box-shadow:0 20px 45px rgba(16,39,64,.2)}
+.lab-code{grid-column:1/8;grid-row:1;margin-top:52px;z-index:1;background:var(--ink-deep);color:#e8edf0}
+.lab-page{grid-column:7/13;grid-row:1;background:#fffefa}
+.lab-bar{display:flex;align-items:center;gap:6px;padding:11px 14px;font-size:12px;font-weight:700}
+.lab-bar i{width:9px;height:9px;border-radius:50%;background:var(--gold)}
+.lab-bar i:first-child{background:#8294a8}
+.lab-bar i:nth-child(3){background:#e4dec9}
+.lab-bar label,.lab-bar span{margin-left:7px}
+.lab-code .lab-bar{border-bottom:1px solid rgba(255,255,255,.12)}
+.lab-page .lab-bar{justify-content:flex-start;padding-left:calc(16.7% + 14px);border-bottom:1px solid var(--line);background:var(--cream)}
+.lab textarea{display:block;width:100%;height:372px;padding:16px;border:0;background:transparent;color:inherit;font:14px/1.65 Consolas,Menlo,monospace;resize:none;caret-color:var(--accent-light)}
+.lab textarea:focus-visible{outline-offset:-3px}
+.lab-page iframe{display:block;width:calc(100% - 16.7%);height:392px;margin-left:16.7%;border:0;background:#fffefa}
+@media(max-width:1050px){.lab-inner{grid-template-columns:1fr}.lab-tasks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:880px){.hero-photo{height:300px}}
+@media(max-width:560px){
+  .hero-photo{height:clamp(200px,62vw,290px)}
+  .interests{margin-top:18px}
+  .lab{padding-block:38px 40px}
+  .lab-tasks button{min-height:52px;padding:9px 10px;font-size:13px;gap:8px}
+  .lab-stage{grid-template-columns:minmax(0,1fr);gap:14px}
+  .lab-code,.lab-page{grid-column:1;margin:0}
+  .lab-page{grid-row:1}
+  .lab-code{grid-row:2}
+  .lab-page .lab-bar{padding-left:14px}
+  .lab-page iframe{width:100%;height:250px;margin:0}
+  .lab textarea{height:270px;font-size:16px}
+  .admission-banner{padding:28px 22px;border-radius:13px 50px 13px 13px}
+}

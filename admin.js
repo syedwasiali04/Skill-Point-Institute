@@ -274,6 +274,7 @@
   }
   const builtInImages = ['study-group','lecture','discussion','computer','learning','workshop','studio','accounting','english','library','group','building',
     'teacher-1','teacher-2','teacher-3','teacher-4','teacher-5','teacher-6'].map(name => 'assets/' + name + '.jpg')
+    .concat(['web-development','graphic-designing','software-testing','cit','dit','accounting','commerce','computer-science','english','arabic','school-tuition'].map(name => 'assets/cover-' + name + '.jpg'))
     .concat('assets/skill-point-mark-yellow.png','assets/skill-point-logo-yellow.png','assets/skill-point-mark.png','assets/skill-point-logo.png');
   async function loadMedia() { state.media = [...((await api('/api/admin/media')).files || []),...builtInImages]; }
   async function loadAdminUsers() { state.adminUsers = (await api('/api/admin/users')).users || []; }

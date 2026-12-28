@@ -62,9 +62,7 @@
   ['pointerdown','keydown'].forEach(type=>document.addEventListener(type,trackActivity,true));
   setInterval(()=>{if(readSession()&&isIdle())expireIdle();},30000);
   function passwordProblem(value) {
-    if(value.length<10)return 'Use at least 10 characters.';
-    if(!/[a-z]/.test(value)||!/[A-Z]/.test(value)||!/\d/.test(value))return 'Use a capital letter, a small letter and a number.';
-    return '';
+    return value.length<8?'Use at least 8 characters.':'';
   }
   function requestError(message,status) { const error=new Error(message); error.status=status; return error; }
   async function authRequest(path,method,body,token) {
@@ -134,7 +132,7 @@
     }
   }
   function resetState() {
-    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',settingsDraft:null});
+    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],accessRequests:[],passwordSet:false,role:'admin',email:'',settingsDraft:null});
     workspace.innerHTML='<div class="loading">Loading dashboard...</div>';
   }
   async function signOut() {
@@ -151,7 +149,7 @@
     'This email link has expired or was already used. Ask for a new one, or use "Forgot password?".':
     authParams.get('error_description')||'This email link could not be used.'):'';
   const linkSignIn=Boolean(authParams.get('access_token')&&['invite','magiclink','recovery','signup'].includes(inviteType));
-  const authSetupRequired=linkSignIn&&['invite','recovery'].includes(inviteType);
+  const authSetupRequired=linkSignIn&&inviteType==='recovery';
   if(linkSignIn)saveSession({access_token:authParams.get('access_token'),refresh_token:authParams.get('refresh_token'),
     expires_at:authParams.get('expires_at'),expires_in:authParams.get('expires_in')});
   if(linkSignIn||linkError)history.replaceState(null,'',location.pathname+location.search);
@@ -161,7 +159,18 @@
     loginError.textContent=loginMessage.textContent='';
     submit.disabled=true;
     try {
-      saveSession(await authRequest('token?grant_type=password','POST',{email:loginForm.email.value.trim(),password:loginForm.password.value}));
+      const email=loginForm.email.value.trim(), password=loginForm.password.value;
+      // The person's own password first, then the dashboard password shared by the Owner.
+      const session=await authRequest('token?grant_type=password','POST',{email,password}).catch(error=>{
+        if(error.status!==400)throw error;
+        return send('/api/access/login','POST',{email,password});
+      });
+      if(session.pending){
+        loginForm.password.value='';
+        loginMessage.textContent='Your request was sent to the Owner. Once it is approved, sign in here again with the same email and password.';
+        return;
+      }
+      saveSession(session);
       loginForm.reset();
       await startAdmin();
     } catch(error) { loginError.textContent=error.message; }
@@ -194,10 +203,10 @@
   });
   document.querySelector('#sign-out').addEventListener('click',signOut);
   document.querySelector('#change-password').addEventListener('click',()=>{
-    showEditor('password','',editorHead('Change password','Use at least 10 characters with a capital letter, a small letter and a number.')+'<form id="password-form"><div class="field-grid">'+
+    showEditor('password','',editorHead('Change password','Use at least 8 characters.')+'<form id="password-form"><div class="field-grid">'+
       field('Current password','currentPassword','','password',true,'required autocomplete="current-password"')+
-      field('New password','password','','password',true,'required minlength="10" autocomplete="new-password"')+
-      field('Confirm new password','confirmPassword','','password',true,'required minlength="10" autocomplete="new-password"')+
+      field('New password','password','','password',true,'required minlength="8" autocomplete="new-password"')+
+      field('Confirm new password','confirmPassword','','password',true,'required minlength="8" autocomplete="new-password"')+
       '</div><p class="hint">Other devices signed in to this account will be signed out.</p>'+editorActions('Save password')+'</form>');
   });
   async function submitPassword(form) {
@@ -218,7 +227,7 @@
   }
   const dialog = document.querySelector('#editor');
   const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'People & access'};
-  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],role:'admin',email:'',view:'overview',courseSearch:'',courseFilter:'all',appFilter:'all',appSearch:'',settingsTab:'branding',settingsDraft:null};
+  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],accessRequests:[],passwordSet:false,role:'admin',email:'',view:'overview',courseSearch:'',courseFilter:'all',appFilter:'all',appSearch:'',settingsTab:'branding',settingsDraft:null};
   const isOwner = () => state.role === 'owner';
   // Matches the server's rules, which are the ones that protect the data.
   const allowedViews = () => isOwner() ? Object.keys(names) : ['overview','courses'];
@@ -277,7 +286,28 @@
     .concat(['web-development','graphic-designing','software-testing','cit','dit','accounting','commerce','computer-science','english','arabic','school-tuition'].map(name => 'assets/cover-' + name + '.jpg'))
     .concat('assets/skill-point-mark-yellow.png','assets/skill-point-logo-yellow.png','assets/skill-point-mark.png','assets/skill-point-logo.png');
   async function loadMedia() { state.media = [...((await api('/api/admin/media')).files || []),...builtInImages]; }
-  async function loadAdminUsers() { state.adminUsers = (await api('/api/admin/users')).users || []; }
+  async function loadAdminUsers() {
+    const result = await api('/api/admin/users');
+    state.adminUsers = result.users || [];
+    state.accessRequests = result.requests || [];
+    state.passwordSet = Boolean(result.passwordSet);
+  }
+  async function declineRequest(email) {
+    try {
+      await api('/api/admin/requests/'+encodeURIComponent(email),{method:'DELETE'});
+      await loadAdminUsers();
+      render();
+      notice('Request declined.');
+    } catch(e) { notice(e.message,true); }
+  }
+  async function submitAccessPassword(form) {
+    try {
+      await send('/api/admin/access-password','PUT',{password:form.password.value});
+      state.passwordSet=true;
+      render();
+      notice('Dashboard password saved.');
+    } catch(e) { notice(e.message,true); }
+  }
   async function inviteAdmin(form) {
     try {
       const result=await send('/api/admin/users','POST',{email:form.email.value.trim(),role:form.role.value});
@@ -751,8 +781,16 @@
         button('Remove access','remove-admin',user.email,'btn-sm btn-danger');
       return '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+actions+'</div></article>';
     }).join('');
+    const requests=state.accessRequests.map(item=>'<article class="item-row"><div class="row-main"><h3>'+esc(item.email)+'</h3><p>Asked on '+esc(new Date(item.requested_at).toLocaleString())+'</p></div><div class="actions">'+
+      button('Allow as Admin','allow-request',item.email,'btn-sm btn-primary')+button('Decline','decline-request',item.email,'btn-sm btn-danger')+'</div></article>').join('');
     return pageHead('Access control','People & access','Choose who can open this dashboard and what they can change.')+
-      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>New people receive an email link to choose a password. People who already have an account receive a sign-in link.</p><div class="field-grid">'+
+      (requests?'<section class="panel"><div class="panel-head"><div><h2>Waiting for your approval</h2><p>These people know the dashboard password but have no access yet. Allow only the ones you recognize.</p></div></div><div class="list">'+requests+'</div></section>':'')+
+      '<form id="access-password-form" class="settings-card"><h2>Dashboard password</h2><p>'+(state.passwordSet?'A dashboard password is set. Saving a new one replaces it.':'No dashboard password is set yet.')+
+      ' Admins sign in with their own email and this password. New emails wait for your approval. Owners always use their own password.</p><div class="field-grid">'+
+      field('New dashboard password','password','','text',false,'required minlength="8" maxlength="200" autocomplete="off" spellcheck="false"')+
+      '</div><p class="hint">At least 8 characters. It cannot be the same as your own password.</p>'+
+      '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save password</button></div></form>'+
+      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>The person receives an email link that opens this dashboard directly. No password is needed. Later, Admins can use the dashboard password, and Owners can set their own with "Forgot password?".</p><div class="field-grid">'+
       field('Email address','email','','email',false,'required autocomplete="email"')+
       selectField('Access level','role','admin',[['admin','Admin: courses and shifts only'],['owner','Owner: full control']])+
       '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
@@ -776,6 +814,9 @@
     const badge = document.querySelector('#pending-badge');
     badge.hidden = !pending;
     badge.textContent = pending;
+    const accessBadge = document.querySelector('#access-badge');
+    accessBadge.hidden = !state.accessRequests.length;
+    accessBadge.textContent = state.accessRequests.length;
     workspace.innerHTML = ({overview,courses:coursesPage,faculty:facultyPage,applications:applicationsPage,photos:photosPage,settings:settingsPage,admin:adminSettingsPage}[state.view])();
     if (moved) window.scrollTo(0,0);
     const sideNav = document.querySelector('.side-nav');
@@ -1224,6 +1265,8 @@
     } else if (action === 'set-admin-role') await changeAdminRole(id,'admin');
     else if (action === 'set-owner-role') await changeAdminRole(id,'owner');
     else if (action === 'remove-admin') await removeAdmin(id);
+    else if (action === 'allow-request') await changeAdminRole(id,'admin');
+    else if (action === 'decline-request') await declineRequest(id);
     else if (action === 'confirm') await performConfirmed(el.dataset.next,id);
     else if (action === 'add-availability') {
       addAvailability(dialog.querySelector('#availability-list'));
@@ -1285,9 +1328,9 @@
   });
   document.addEventListener('submit',event => {
     const form = event.target;
-    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form','password-form'].includes(form.id)) return;
+    if (!['course-form','shift-form','person-form','photo-form','settings-form','assignment-form','slide-speed-form','admin-access-form','access-password-form','password-form'].includes(form.id)) return;
     event.preventDefault();
-    const handlers = {'admin-access-form':inviteAdmin,'password-form':submitPassword,'course-form':submitCourse,'shift-form':submitShifts,'person-form':submitPerson,
+    const handlers = {'admin-access-form':inviteAdmin,'access-password-form':submitAccessPassword,'password-form':submitPassword,'course-form':submitCourse,'shift-form':submitShifts,'person-form':submitPerson,
       'photo-form':submitPhoto,'settings-form':submitSettings,'assignment-form':submitAssignment,'slide-speed-form':submitSpeed};
     whileSaving(event.submitter || form.querySelector('[type="submit"]'),() => handlers[form.id](form));
   });
@@ -1320,8 +1363,10 @@
   window.addEventListener('hashchange',() => {
     if (location.hash === '#workspace') { workspace.focus(); return; }
     render();
+    // Shows requests that arrived after the dashboard was opened.
+    if (location.hash === '#admin' && isOwner() && readSession()) loadAdminUsers().then(render).catch(() => {});
   });
-  if(authSetupRequired) showPasswordSetup(inviteType==='invite'?'Welcome. Set your password':'Reset your admin password');
+  if(authSetupRequired) showPasswordSetup('Reset your admin password');
   else if(linkError) showLogin(linkError);
   else startAdmin();
 })();

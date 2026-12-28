@@ -409,16 +409,23 @@
     if (!courseSelect) return;
     const shift = document.querySelector('#schedule-shift').value;
     const found = allShifts.filter(item => (!courseSelect.value || item.course.id === courseSelect.value) && (!shift || shiftLabel(item.shift) === shift));
-    document.querySelector('#schedule-results').innerHTML = found.length ? found.map(({course,shift},i) =>
-      (i === 0 || shiftLabel(found[i-1].shift) !== shiftLabel(shift) ? '<h2 class="schedule-time-heading">' + esc(shiftLabel(shift)) + '</h2>' : '') +
+    const row = ({course,shift}) =>
       '<article class="schedule-row"><div><small>Course</small><h3>' + esc(course.name) + '</h3></div>' +
-      '<div><small>Shift</small><span>' + esc(shiftLabel(shift)) + '</span></div><div><small>Days</small><span>' +
+      '<div><small>Days</small><span>' +
       (shift.tba ? 'To be announced' : esc(shift.days || 'Days to be announced')) + '</span></div>' +
       '<div><small>Instructors</small><span>' + esc(shiftInstructorNames(shift,course)) + '</span>' +
       (Number.isFinite(shift.enrolled) ? '<small>' + shift.enrolled + (Number.isFinite(shift.capacity) ? ' / ' + shift.capacity : '') + ' enrolled</small>' : '') + '</div>' +
       '<button class="button button-outline" type="button" data-apply-course="' + esc(course.id) + '" data-shift-id="' + esc(shift.id) + '"' +
-      (isFull(shift) ? ' disabled>Full' : '>Apply ' + icon('arrow-right')) + '</button></article>').join('') :
-      '<div class="empty-state">No class shifts are available for this selection.</div>';
+      (isFull(shift) ? ' disabled>Full' : '>Apply ' + icon('arrow-right')) + '</button></article>';
+    // One closed dropdown per class time; it opens by itself when only one time is left.
+    const times = [...new Set(found.map(item => shiftLabel(item.shift)))];
+    document.querySelector('#schedule-results').innerHTML = times.map(time => {
+      const items = found.filter(item => shiftLabel(item.shift) === time);
+      const count = new Set(items.map(item => item.course.id)).size;
+      return '<details class="schedule-group"' + (times.length === 1 ? ' open' : '') + '><summary><h2>' + esc(time) + '</h2><span>' +
+        (courseSelect.value ? esc(items[0].course.name) : count + (count === 1 ? ' course' : ' courses')) + '</span></summary>' +
+        items.map(row).join('') + '</details>';
+    }).join('') || '<div class="empty-state">No class shifts are available for this selection.</div>';
   }
   function facultyPage() {
     return '<section class="page-area faculty-full"><div class="container">' + pageHeading('Our educators','Faculty','Meet the instructors behind our courses.') +

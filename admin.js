@@ -126,6 +126,8 @@
     document.querySelector('#user-role').textContent=isOwner()?'Owner':'Admin';
     try {
       await Promise.all([loadSite(),loadMedia(),...(isOwner()?[loadApplications(),loadAdminUsers()]:[])]);
+      // The email about a new request opens straight on that request.
+      if(linkSignIn&&state.accessRequests.length)history.replaceState(null,'','#admin');
       render();
     } catch(error) {
       workspace.innerHTML='<div class="empty">Dashboard could not load. '+esc(error.message)+'</div>';
@@ -203,12 +205,19 @@
   });
   document.querySelector('#sign-out').addEventListener('click',signOut);
   document.querySelector('#change-password').addEventListener('click',()=>{
-    showEditor('password','',editorHead('Change password','Use at least 8 characters.')+'<form id="password-form"><div class="field-grid">'+
+    if(!isOwner()){changeOwnPassword();return;}
+    if(location.hash!=='#admin'){history.pushState(null,'','#admin');render();}
+    const form=document.querySelector('#access-password-form');
+    form.scrollIntoView({block:'center'});
+    form.password.focus({preventScroll:true});
+  });
+  function changeOwnPassword(){
+    showEditor('password','',editorHead('Change my own password','This is only for '+state.email+'. The website password for your team is under People & access. Use at least 8 characters.')+'<form id="password-form"><div class="field-grid">'+
       field('Current password','currentPassword','','password',true,'required autocomplete="current-password"')+
       field('New password','password','','password',true,'required minlength="8" autocomplete="new-password"')+
       field('Confirm new password','confirmPassword','','password',true,'required minlength="8" autocomplete="new-password"')+
       '</div><p class="hint">Other devices signed in to this account will be signed out.</p>'+editorActions('Save password')+'</form>');
-  });
+  }
   async function submitPassword(form) {
     const problem=passwordProblem(form.password.value);
     if(problem){formError(problem);return;}
@@ -305,7 +314,7 @@
       await send('/api/admin/access-password','PUT',{password:form.password.value});
       state.passwordSet=true;
       render();
-      notice('Dashboard password saved.');
+      notice('Website password saved. Admins can use it now.');
     } catch(e) { notice(e.message,true); }
   }
   async function inviteAdmin(form) {
@@ -784,13 +793,13 @@
     const requests=state.accessRequests.map(item=>'<article class="item-row"><div class="row-main"><h3>'+esc(item.email)+'</h3><p>Asked on '+esc(new Date(item.requested_at).toLocaleString())+'</p></div><div class="actions">'+
       button('Allow as Admin','allow-request',item.email,'btn-sm btn-primary')+button('Decline','decline-request',item.email,'btn-sm btn-danger')+'</div></article>').join('');
     return pageHead('Access control','People & access','Choose who can open this dashboard and what they can change.')+
-      (requests?'<section class="panel"><div class="panel-head"><div><h2>Waiting for your approval</h2><p>These people know the dashboard password but have no access yet. Allow only the ones you recognize.</p></div></div><div class="list">'+requests+'</div></section>':'')+
-      '<form id="access-password-form" class="settings-card"><h2>Dashboard password</h2><p>'+(state.passwordSet?'A dashboard password is set. Saving a new one replaces it.':'No dashboard password is set yet.')+
-      ' Admins sign in with their own email and this password. New emails wait for your approval. Owners always use their own password.</p><div class="field-grid">'+
-      field('New dashboard password','password','','text',false,'required minlength="8" maxlength="200" autocomplete="off" spellcheck="false"')+
+      (requests?'<section class="panel"><div class="panel-head"><div><h2>Waiting for your approval</h2><p>These people know the website password but have no access yet. Allow only the ones you recognize.</p></div></div><div class="list">'+requests+'</div></section>':'')+
+      '<form id="access-password-form" class="settings-card"><h2>Website password for your team</h2><p>'+(state.passwordSet?'The website password is set. Saving a new one replaces it.':'<strong>Not set yet, so nobody can use it to sign in.</strong>')+
+      ' Admins sign in with their own email and this password. When a new email uses it, you get an email and the request waits here for you. Owners always use their own password.</p><div class="field-grid">'+
+      field('New website password','password','','text',false,'required minlength="8" maxlength="200" autocomplete="off" spellcheck="false"')+
       '</div><p class="hint">At least 8 characters. It cannot be the same as your own password.</p>'+
-      '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save password</button></div></form>'+
-      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>The person receives an email link that opens this dashboard directly. No password is needed. Later, Admins can use the dashboard password, and Owners can set their own with "Forgot password?".</p><div class="field-grid">'+
+      '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save website password</button>'+button('Change my own Owner password','own-password','','')+'</div></form>'+
+      '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>The person receives an email link that opens this dashboard directly. No password is needed. Later, Admins can use the website password, and Owners can set their own with "Forgot password?".</p><div class="field-grid">'+
       field('Email address','email','','email',false,'required autocomplete="email"')+
       selectField('Access level','role','admin',[['admin','Admin: courses and shifts only'],['owner','Owner: full control']])+
       '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
@@ -1265,6 +1274,7 @@
     } else if (action === 'set-admin-role') await changeAdminRole(id,'admin');
     else if (action === 'set-owner-role') await changeAdminRole(id,'owner');
     else if (action === 'remove-admin') await removeAdmin(id);
+    else if (action === 'own-password') changeOwnPassword();
     else if (action === 'allow-request') await changeAdminRole(id,'admin');
     else if (action === 'decline-request') await declineRequest(id);
     else if (action === 'confirm') await performConfirmed(el.dataset.next,id);

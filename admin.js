@@ -798,7 +798,7 @@
       ' Admins sign in with their own email and this password. When a new email uses it, you get an email and the request waits here for you. Owners always use their own password.</p><div class="field-grid">'+
       field('New website password','password','','text',false,'required minlength="8" maxlength="200" autocomplete="off" spellcheck="false"')+
       '</div><p class="hint">At least 8 characters. It cannot be the same as your own password.</p>'+
-      '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save website password</button>'+button('Change my own Owner password','own-password','','')+'</div></form>'+
+      '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save password</button>'+button('My own password','own-password','','')+'</div></form>'+
       '<form id="admin-access-form" class="settings-card"><h2>Invite or update access</h2><p>The person receives an email link that opens this dashboard directly. No password is needed. Later, Admins can use the website password, and Owners can set their own with "Forgot password?".</p><div class="field-grid">'+
       field('Email address','email','','email',false,'required autocomplete="email"')+
       selectField('Access level','role','admin',[['admin','Admin: courses and shifts only'],['owner','Owner: full control']])+

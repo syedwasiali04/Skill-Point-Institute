@@ -319,12 +319,13 @@
     } catch(e) { notice(e.message,true); }
   }
   async function removeAdmin(email) {
-    if(!confirm('Remove admin access for '+email+'?'))return;
+    const pending=state.adminUsers.some(user=>user.email===email&&user.pending);
+    if(!confirm(pending?'Cancel the invitation for '+email+'?':'Remove admin access for '+email+'?'))return;
     try {
       await api('/api/admin/users/'+encodeURIComponent(email),{method:'DELETE'});
       await loadAdminUsers();
       render();
-      notice('Admin access removed.');
+      notice(pending?'Invitation cancelled.':'Admin access removed.');
     } catch(e) { notice(e.message,true); }
   }
   function instructor(id) { return state.site.faculty.find(p => p.id === id)?.name || 'To be announced'; }
@@ -767,7 +768,11 @@
       '<button class="btn btn-primary" type="submit">' + icon('check') + ' Save settings</button></div></div></form>';
   }
   function adminSettingsPage() {
-    const rows=state.adminUsers.map(user=>{
+    const pending=state.adminUsers.filter(user=>user.pending).map(user=>
+      '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag('Invitation pending','tag-gray')+' '+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+
+      button('Resend invitation',user.role==='owner'?'set-owner-role':'set-admin-role',user.email,'btn-sm')+
+      button('Cancel invitation','remove-admin',user.email,'btn-sm btn-danger')+'</div></article>').join('');
+    const rows=state.adminUsers.filter(user=>!user.pending).map(user=>{
       const own=user.email.toLowerCase()===state.email.toLowerCase();
       const actions=own?'<span class="hint">Your account</span>':
         (user.role==='owner'?button('Set Admin','set-admin-role',user.email,'btn-sm'):button('Make Owner','set-owner-role',user.email,'btn-sm'))+
@@ -784,6 +789,7 @@
       field('Email address','email','','email',false,'required autocomplete="email"')+
       selectField('Access level','role','admin',[['admin','Admin: courses and shifts only'],['owner','Owner: full control']])+
       '</div><div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('plus')+' Send invitation</button></div></form>'+
+      (pending?'<section class="panel"><div class="panel-head"><div><h2>Pending invitations</h2><p>These people have not accepted yet. They move to People with access once they open the dashboard.</p></div></div><div class="list">'+pending+'</div></section>':'')+
       '<section class="panel"><div class="panel-head"><div><h2>People with access</h2><p>Owners control everything. Admins can change courses and shifts only.</p></div></div>'+
       (rows?'<div class="list">'+rows+'</div>':empty('No admin accounts yet.'))+'</section>';
   }

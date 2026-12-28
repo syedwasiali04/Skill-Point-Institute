@@ -18,6 +18,7 @@
   const nav = document.querySelector('#primary-nav');
   const paths = {
     'arrow-right':'<path d="M4 12h15M13 6l6 6-6 6"/>',
+    'undo':'<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
     'arrow-left':'<path d="M20 12H5m6-6-6 6 6 6"/>',
     'arrow-up-right':'<path d="M7 17 17 7M8 7h9v9"/>',
     'pause':'<path d="M9 5v14M15 5v14"/>',
@@ -208,7 +209,7 @@
           esc(value) + '</div><div class="stat-label">' + esc(label) + '</div></div>';
         return name === 'phone' ? '<a class="stat" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer">' + contents + '</a>' :
           '<a class="stat" href="#' + ({calendar:'schedule',teacher:'faculty'}[name] || 'courses') + '">' + contents + '</a>';
-      }).join('') + '</div></section>' + labSection() + '<div class="container">' + operationsInfo() + '</div>' +
+      }).join('') + '</div></section>' + (window.SP_SCENE?.html(courseFor,icon('arrow-right')) || '') + labSection() + '<div class="container">' + operationsInfo() + '</div>' +
       (show('featured') ? '<section class="section"><div class="container">' +
       heading('Our programs',copy.featuredTitle || 'Featured courses',copy.featuredDescription || 'Explore popular programs and find the right class for you.',['courses','View all courses']) +
       '<div class="course-grid">' + site.featuredCourses.map(courseFor).filter(Boolean).map(courseCard).join('') + '</div></div></section>' : '') +
@@ -227,30 +228,42 @@
   const labHeadings = ['I made this!','Welcome to my shop','My name in code'];
   const labColors = [['#102740','#f1cf63'],['#dfb53a','#102740'],['#fffefa','#876600']];
   const labTasks = [['heading','Change the heading'],['colors','Change the colors'],['button','Add a button'],['list','Add a list']];
-  const lab = {code:labStart,done:new Set(),turn:{heading:0,colors:0},timer:0};
+  const labFind = {heading:/<h1[^>]*>([\s\S]*?)<\/h1>/i,colors:/<style>[\s\S]*?<\/style>/i,button:/<button[\s\S]*?(<\/button>|$)\n?/gi,list:/<ul[\s\S]*?(<\/ul>|$)\n?/gi};
+  const labStyle = labStart.match(labFind.colors)[0];
+  const lab = {code:labStart,undo:[],turn:{heading:0,colors:0},timer:0,typedAt:0};
+  // A task is on when the code shows it, so ticks stay right after undo and typing by hand.
+  function labOn(task) {
+    const found = lab.code.match(labFind[task]);
+    if (!found) return false;
+    if (task === 'heading') return lab.code.match(labFind.heading)[1].trim() !== 'Hello, world!';
+    return task === 'colors' ? found[0] !== labStyle : true;
+  }
   function labSection() {
     const course = courseFor('web-development');
     if (!course) return '';
     return '<section class="lab" aria-labelledby="lab-title"><div class="container lab-inner"><div class="lab-intro">' + eyebrow('Try it now') +
-      '<h2 id="lab-title">Build a web page in one minute</h2><p>Tap a task and watch the code type itself, or edit the code yourself. The page changes as you go.</p>' +
+      '<h2 id="lab-title">Build a web page in one minute</h2><p>Tap a task and watch the code type itself. Tap it again to take it back, or edit the code yourself.</p>' +
       '<div class="lab-tasks" role="group" aria-label="Tasks">' + labTasks.map(([id,label]) => '<button type="button" data-lab="' + id + '"><span>' + icon('check') + '</span>' + label + '</button>').join('') + '</div>' +
-      '<p class="lab-status" role="status"></p><div class="lab-links"><button class="text-link" type="button" data-lab="reset">Start again</button>' +
+      '<p class="lab-status" role="status"></p><div class="lab-links">' +
       '<button class="text-link" type="button" data-course="' + esc(course.id) + '">See the ' + esc(course.name) + ' course ' + icon('arrow-right') + '</button></div></div>' +
-      '<div class="lab-stage"><div class="lab-window lab-code"><div class="lab-bar"><i></i><i></i><i></i><label for="lab-code">index.html</label></div>' +
+      '<div class="lab-stage"><div class="lab-window lab-code"><div class="lab-bar"><i></i><i></i><i></i><label for="lab-code">index.html</label><div class="lab-tools"><button type="button" data-lab="undo" aria-label="Undo last change" disabled>' + icon('undo') + 'Undo</button><button type="button" data-lab="reset" aria-label="Reset the page" disabled>Reset</button></div></div>' +
       '<textarea id="lab-code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>' +
       '<div class="lab-window lab-page"><div class="lab-bar"><i></i><i></i><i></i><span>Your page</span></div>' +
       '<iframe id="lab-page" title="Preview of your web page" sandbox="allow-same-origin" srcdoc="&lt;!doctype html&gt;&lt;body&gt;"></iframe></div></div></div></section>';
   }
-  const labBase = '<style>body{margin:0;padding:22px;font:16px/1.5 Manrope,Arial,sans-serif;color:#526174;overflow-wrap:anywhere}h1{font-size:32px;line-height:1.1;letter-spacing:-.04em;margin:0 0 10px}p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:20px}img{max-width:100%}button{margin:0 0 14px;padding:11px 17px;border:0;border-radius:8px;background:#dfb53a;color:#102740;font:inherit;font-weight:700;cursor:pointer}</style>';
+  const labBase = '<style>body{margin:0;padding:22px;font:16px/1.5 Manrope,Arial,sans-serif;color:#526174;overflow-wrap:anywhere}h1{font-size:32px;line-height:1.1;letter-spacing:-.04em;margin:0 0 10px}p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:20px}img{max-width:100%}button{margin:0 0 19px;padding:9px 15px;border:2px solid #102740;border-radius:8px;background:#dfb53a;color:#102740;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 5px 0 #102740;transition:transform .22s .09s,box-shadow .22s .09s;-webkit-tap-highlight-color:transparent}button:hover{background:#ecc65a}button:active{transform:translateY(5px);box-shadow:0 0 0 #102740;transition:none}</style>';
   function showLab() {
     const code = document.querySelector('#lab-code');
     if (!code) return;
     if (code.value !== lab.code) code.value = lab.code;
     const page = document.querySelector('#lab-page').contentDocument;
     if (page?.body) page.body.innerHTML = labBase + lab.code;
-    document.querySelectorAll('.lab-tasks [data-lab]').forEach(el => el.classList.toggle('done',lab.done.has(el.dataset.lab)));
-    document.querySelector('.lab-status').textContent = lab.done.size === labTasks.length ? 'All four done. You just built a web page.' :
-      lab.done.size ? lab.done.size + ' of ' + labTasks.length + ' tasks done' : '';
+    const done = labTasks.filter(([id]) => labOn(id)).length;
+    document.querySelectorAll('.lab-tasks [data-lab]').forEach(el => { const on = labOn(el.dataset.lab); el.classList.toggle('done',on); el.setAttribute('aria-pressed',on); });
+    document.querySelector('[data-lab="undo"]').disabled = !lab.undo.length;
+    document.querySelector('[data-lab="reset"]').disabled = lab.code === labStart;
+    document.querySelector('.lab-status').textContent = done === labTasks.length ? 'All four done. You just built a web page.' :
+      done ? done + ' of ' + labTasks.length + ' tasks done' : '';
   }
   // Replaces one part of the code, a letter at a time.
   function typeLab(start,end,text) {
@@ -270,8 +283,14 @@
   }
   function runLab(task) {
     if (lab.finish) { clearTimeout(lab.timer); lab.finish(); }
-    if (task === 'reset') { clearTimeout(lab.timer); Object.assign(lab,{code:labStart,finish:null}); lab.done.clear(); showLab(); return; }
-    lab.done.add(task);
+    const show = code => { clearTimeout(lab.timer); Object.assign(lab,{code,finish:null,typedAt:0}); showLab(); };
+    if (task === 'undo') { if (lab.undo.length) show(lab.undo.pop()); return; }
+    if (task === 'reset' && lab.code === labStart) return;
+    lab.undo.push(lab.code);
+    lab.typedAt = 0;
+    if (task === 'reset') return show(labStart);
+    const on = labOn(task);
+    if (on && (task === 'button' || task === 'list')) return show(lab.code.replace(labFind[task],''));
     const put = (start,end,text) => {
       const final = lab.code.slice(0,start) + text + lab.code.slice(end);
       lab.finish = () => { lab.code = final; lab.finish = null; };
@@ -279,14 +298,14 @@
     };
     const add = text => put(lab.code.length,lab.code.length,(lab.code.endsWith('\n') || !lab.code ? '' : '\n') + text + '\n');
     if (task === 'heading') {
-      const text = labHeadings[lab.turn.heading++ % labHeadings.length];
-      const found = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(lab.code);
+      const text = on ? 'Hello, world!' : labHeadings[lab.turn.heading++ % labHeadings.length];
+      const found = labFind.heading.exec(lab.code);
       if (!found) add('<h1>' + text + '</h1>');
       else { const start = found.index + found[0].indexOf('>') + 1; put(start,start + found[1].length,text); }
     } else if (task === 'colors') {
-      const [background,heading] = labColors[lab.turn.colors++ % labColors.length];
-      const text = '<style>\n  body { background: ' + background + '; color: ' + (background === '#102740' ? '#fffefa' : '#102740') + '; }\n  h1 { color: ' + heading + '; }\n</style>';
-      const found = /<style>[\s\S]*?<\/style>/i.exec(lab.code);
+      const [background,heading] = on ? [] : labColors[lab.turn.colors++ % labColors.length];
+      const text = on ? labStyle : '<style>\n  body { background: ' + background + '; color: ' + (background === '#102740' ? '#fffefa' : '#102740') + '; }\n  h1 { color: ' + heading + '; }\n</style>';
+      const found = labFind.colors.exec(lab.code);
       if (found) put(found.index,found.index + found[0].length,text); else put(0,0,text + '\n');
     } else if (task === 'button') add('<button>Click me</button>');
     else add('<ul>\n  <li>HTML</li>\n  <li>CSS</li>\n  <li>JavaScript</li>\n</ul>');
@@ -448,7 +467,7 @@
     nav.classList.remove('open');
     document.querySelector('.menu-toggle').setAttribute('aria-expanded','false');
     document.querySelector('.menu-toggle').setAttribute('aria-label','Open navigation');
-    if (route === 'home') { updateSlide(); startLab(); }
+    if (route === 'home') { updateSlide(); startLab(); window.SP_SCENE?.start(); }
     if (route === 'courses') {
       if (teacherToShow) document.querySelector('#instructor-filter').value = teacherToShow;
       if (categoryToShow) setFilter('category-filter',categoryToShow);
@@ -627,7 +646,13 @@
   let courseSearchTimer;
   document.addEventListener('input', event => {
     if (event.target.closest('#admission-form') && Object.hasOwn(applicant,event.target.name)) applicant[event.target.name] = event.target.value;
-    if (event.target.id === 'lab-code') { clearTimeout(lab.timer); lab.finish = null; lab.code = event.target.value; showLab(); }
+    if (event.target.id === 'lab-code') {
+      // One undo step for each burst of typing.
+      if (Date.now() - lab.typedAt > 1000) lab.undo.push(lab.code);
+      clearTimeout(lab.timer);
+      Object.assign(lab,{code:event.target.value,finish:null,typedAt:Date.now()});
+      showLab();
+    }
     if (event.target.id === 'course-search') {
       clearTimeout(courseSearchTimer);
       courseSearchTimer = setTimeout(filterCourses,100);

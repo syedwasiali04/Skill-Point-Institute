@@ -110,7 +110,6 @@
   let slideIndex = 0;
   let slideTimer;
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let slidesPaused = motionPreference.matches;
   let currentRoute = '';
   let serverAvailable = false;
   let serverCheck = Promise.resolve();
@@ -300,16 +299,11 @@
   }
   function scheduleSlide() {
     clearTimeout(slideTimer);
-    if (!document.querySelector('#hero-photo') || slides.length < 2 || slidesPaused || document.hidden) return;
+    if (!document.querySelector('#hero-photo') || slides.length < 2 || document.hidden) return;
     slideTimer = setTimeout(() => {
       slideIndex = (slideIndex + 1) % slides.length;
       updateSlide();
     }, Math.max(3,Math.min(30,Number(site.slideshowSeconds) || 6)) * 1000);
-  }
-  function moveSlide(step) {
-    if (slides.length < 2) return;
-    slideIndex = (slideIndex + step + slides.length) % slides.length;
-    updateSlide();
   }
   function updateSlide() {
     const target = document.querySelector('#hero-photo');
@@ -323,22 +317,7 @@
       target.setAttribute('aria-label','Homepage slideshow');
       target.innerHTML = '<img class="slide-image" alt="">' +
         '<div class="photo-caption"><span class="caption-icon">' + icon('users') + '</span><div><strong></strong><small></small></div></div>' +
-        (slides.length > 1 ? '<span class="slide-count" aria-hidden="true"></span><div class="slide-controls">' +
-          '<button type="button" data-action="slide-previous" aria-label="Previous photo">' + icon('arrow-left') + '</button>' +
-          '<button type="button" data-action="slide-pause"></button>' +
-          '<button type="button" data-action="slide-next" aria-label="Next photo">' + icon('arrow-right') + '</button></div>' : '');
-      let startX = null;
-      target.addEventListener('touchstart',event => { startX = event.touches[0].clientX; },{passive:true});
-      target.addEventListener('touchend',event => {
-        const distance = startX === null ? 0 : event.changedTouches[0].clientX - startX;
-        startX = null;
-        if (Math.abs(distance) > 45) moveSlide(distance < 0 ? 1 : -1);
-      });
-    }
-    const pause = target.querySelector('[data-action="slide-pause"]');
-    if (pause) {
-      pause.innerHTML = icon(slidesPaused ? 'play' : 'pause');
-      pause.setAttribute('aria-label',slidesPaused ? 'Play slideshow' : 'Pause slideshow');
+        (slides.length > 1 ? '<span class="slide-count" aria-hidden="true"></span>' : '');
     }
     const slide = slides[slideIndex];
     const image = target.querySelector('.slide-image');
@@ -625,9 +604,6 @@
       el.setAttribute('aria-expanded',String(open));
       el.setAttribute('aria-label',open ? 'Close navigation' : 'Open navigation');
     } else if (el.dataset.action === 'apply') openAdmission();
-    else if (el.dataset.action === 'slide-previous') moveSlide(-1);
-    else if (el.dataset.action === 'slide-next') moveSlide(1);
-    else if (el.dataset.action === 'slide-pause') { slidesPaused = !slidesPaused; updateSlide(); }
     else if (el.dataset.action === 'clear-filters') {
       ['course-search','shift-filter','instructor-filter'].forEach(id => { document.querySelector('#' + id).value = ''; });
       setFilter('category-filter','');
@@ -677,7 +653,6 @@
   });
   window.addEventListener('hashchange',renderRoute);
   document.addEventListener('visibilitychange',scheduleSlide);
-  motionPreference.addEventListener('change', event => { slidesPaused = event.matches; updateSlide(); });
   document.body.classList.toggle('admissions-closed',!site.admissionsOpen);
   document.body.insertAdjacentHTML('beforeend','<a class="chat-button" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Message us on WhatsApp">' +
     icon('chat') + '<span>WhatsApp</span></a>');

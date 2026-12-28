@@ -391,11 +391,7 @@ a.stat:hover{color:var(--accent-light)}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:white}
 .result-bar{display:flex;align-items:center;gap:16px;margin-bottom:13px;min-height:24px}
 .result-bar .result-count{margin:0}
-.slide-controls{position:absolute;z-index:1;right:14px;bottom:17px;display:flex;gap:6px}
-.slide-controls button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid rgba(255,255,255,.7);border-radius:50%;background:var(--paper);color:var(--ink)}
-.slide-controls button:hover{background:var(--gold)}
-.slide-controls .icon{width:16px;height:16px}
-.photo-caption{max-width:calc(100% - 165px)}
+.photo-caption{max-width:calc(100% - 34px)}
 .admissions-closed main [data-action="apply"],.admissions-closed main [data-apply-course]{display:none}
 .chat-button{position:fixed;right:20px;bottom:20px;z-index:4;display:flex;align-items:center;gap:9px;padding:12px 17px;border:1px solid rgba(255,255,255,.35);border-radius:30px;background:var(--ink);color:white;font-size:14px;font-weight:800;box-shadow:var(--shadow);transition:background .18s}
 .chat-button:hover{background:#203c5b}
@@ -403,8 +399,6 @@ a.stat:hover{color:var(--accent-light)}
 @media(max-width:560px){
   .chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-4px;padding:4px 4px 8px;scrollbar-width:thin}
   .chip{flex:none;min-height:44px}
-  .slide-controls{right:9px;bottom:10px}
-  .slide-controls button{width:40px;height:40px}
   .chat-button{right:14px;bottom:14px;padding:15px}
   .chat-button span{display:none}
   .footer-bottom{padding-right:76px}

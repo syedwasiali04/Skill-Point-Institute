@@ -126,15 +126,13 @@
     document.querySelector('#user-role').textContent=isOwner()?'Owner':'Admin';
     try {
       await Promise.all([loadSite(),loadMedia(),...(isOwner()?[loadApplications(),loadAdminUsers()]:[])]);
-      // The email about a new request opens straight on that request.
-      if(linkSignIn&&state.accessRequests.length)history.replaceState(null,'','#admin');
       render();
     } catch(error) {
       workspace.innerHTML='<div class="empty">Dashboard could not load. '+esc(error.message)+'</div>';
     }
   }
   function resetState() {
-    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],accessRequests:[],passwordSet:false,role:'admin',email:'',settingsDraft:null});
+    Object.assign(state,{site:null,enrollment:[],applications:[],media:[],adminUsers:[],passwordSet:false,role:'admin',email:'',settingsDraft:null});
     workspace.innerHTML='<div class="loading">Loading dashboard...</div>';
   }
   async function signOut() {
@@ -167,11 +165,6 @@
         if(error.status!==400)throw error;
         return send('/api/access/login','POST',{email,password});
       });
-      if(session.pending){
-        loginForm.password.value='';
-        loginMessage.textContent='Your request was sent to the Owner. Once it is approved, sign in here again with the same email and password.';
-        return;
-      }
       saveSession(session);
       loginForm.reset();
       await startAdmin();
@@ -236,7 +229,7 @@
   }
   const dialog = document.querySelector('#editor');
   const names = {overview:'Overview',courses:'Courses & shifts',faculty:'Faculty',applications:'Admissions',photos:'Homepage slides',settings:'Website settings',admin:'People & access'};
-  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],accessRequests:[],passwordSet:false,role:'admin',email:'',view:'overview',courseSearch:'',courseFilter:'all',appFilter:'all',appSearch:'',settingsTab:'branding',settingsDraft:null};
+  const state = {site:null,enrollment:[],applications:[],media:[],adminUsers:[],passwordSet:false,role:'admin',email:'',view:'overview',courseSearch:'',courseFilter:'all',appFilter:'all',appSearch:'',settingsTab:'branding',settingsDraft:null};
   const isOwner = () => state.role === 'owner';
   // Matches the server's rules, which are the ones that protect the data.
   const allowedViews = () => isOwner() ? Object.keys(names) : ['overview','courses'];
@@ -298,16 +291,7 @@
   async function loadAdminUsers() {
     const result = await api('/api/admin/users');
     state.adminUsers = result.users || [];
-    state.accessRequests = result.requests || [];
     state.passwordSet = Boolean(result.passwordSet);
-  }
-  async function declineRequest(email) {
-    try {
-      await api('/api/admin/requests/'+encodeURIComponent(email),{method:'DELETE'});
-      await loadAdminUsers();
-      render();
-      notice('Request declined.');
-    } catch(e) { notice(e.message,true); }
   }
   async function submitAccessPassword(form) {
     try {
@@ -790,12 +774,9 @@
         button('Remove access','remove-admin',user.email,'btn-sm btn-danger');
       return '<article class="item-row"><div class="row-main"><h3>'+esc(user.email)+'</h3><p>'+tag(user.role==='owner'?'Owner':'Admin')+'</p></div><div class="actions">'+actions+'</div></article>';
     }).join('');
-    const requests=state.accessRequests.map(item=>'<article class="item-row"><div class="row-main"><h3>'+esc(item.email)+'</h3><p>Asked on '+esc(new Date(item.requested_at).toLocaleString())+'</p></div><div class="actions">'+
-      button('Allow as Admin','allow-request',item.email,'btn-sm btn-primary')+button('Decline','decline-request',item.email,'btn-sm btn-danger')+'</div></article>').join('');
     return pageHead('Access control','People & access','Choose who can open this dashboard and what they can change.')+
-      (requests?'<section class="panel"><div class="panel-head"><div><h2>Waiting for your approval</h2><p>These people know the website password but have no access yet. Allow only the ones you recognize.</p></div></div><div class="list">'+requests+'</div></section>':'')+
       '<form id="access-password-form" class="settings-card"><h2>Website password for your team</h2><p>'+(state.passwordSet?'The website password is set. Saving a new one replaces it.':'<strong>Not set yet, so nobody can use it to sign in.</strong>')+
-      ' Admins sign in with their own email and this password. When a new email uses it, you get an email and the request waits here for you. Owners always use their own password.</p><div class="field-grid">'+
+      ' Admins sign in with their own email and this password. It works only for people you have invited below. Owners always use their own password.</p><div class="field-grid">'+
       field('New website password','password','','text',false,'required minlength="8" maxlength="200" autocomplete="off" spellcheck="false"')+
       '</div><p class="hint">At least 8 characters. It cannot be the same as your own password.</p>'+
       '<div class="form-actions"><button class="btn btn-primary" type="submit">'+icon('check')+' Save password</button>'+button('My own password','own-password','','')+'</div></form>'+
@@ -823,9 +804,6 @@
     const badge = document.querySelector('#pending-badge');
     badge.hidden = !pending;
     badge.textContent = pending;
-    const accessBadge = document.querySelector('#access-badge');
-    accessBadge.hidden = !state.accessRequests.length;
-    accessBadge.textContent = state.accessRequests.length;
     workspace.innerHTML = ({overview,courses:coursesPage,faculty:facultyPage,applications:applicationsPage,photos:photosPage,settings:settingsPage,admin:adminSettingsPage}[state.view])();
     if (moved) window.scrollTo(0,0);
     const sideNav = document.querySelector('.side-nav');
@@ -1275,8 +1253,6 @@
     else if (action === 'set-owner-role') await changeAdminRole(id,'owner');
     else if (action === 'remove-admin') await removeAdmin(id);
     else if (action === 'own-password') changeOwnPassword();
-    else if (action === 'allow-request') await changeAdminRole(id,'admin');
-    else if (action === 'decline-request') await declineRequest(id);
     else if (action === 'confirm') await performConfirmed(el.dataset.next,id);
     else if (action === 'add-availability') {
       addAvailability(dialog.querySelector('#availability-list'));
@@ -1373,8 +1349,6 @@
   window.addEventListener('hashchange',() => {
     if (location.hash === '#workspace') { workspace.focus(); return; }
     render();
-    // Shows requests that arrived after the dashboard was opened.
-    if (location.hash === '#admin' && isOwner() && readSession()) loadAdminUsers().then(render).catch(() => {});
   });
   if(authSetupRequired) showPasswordSetup('Reset your admin password');
   else if(linkError) showLogin(linkError);

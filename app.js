@@ -513,6 +513,7 @@
   }
   // Kept while the page is open, so closing the form by accident loses nothing.
   const applicant = {name:'',email:'',phone:''};
+  queueMicrotask(() => Object.assign(applicant,readProfile()));
   function openAdmission(courseId = '', shiftId = '') {
     if (!site.admissionsOpen) return;
     if (courseDialog.open) courseDialog.close();
@@ -585,7 +586,7 @@
         stored.push({...values,reference,submittedAt:new Date().toISOString(),status:'pending'});
         localStorage.setItem('skill-point-applications',JSON.stringify(stored));
       }
-      Object.assign(applicant,{name:'',email:'',phone:''});
+      Object.assign(applicant,readProfile());
       const chat = whatsappChat(admissionMessage({name:values.name.trim(),course:course.name,time:shiftLabel(shift),days:shift.days || '',
         preferred:values.preferredShift || '',reference}));
       admissionDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div></div>' + closeButton + '</div>' +
@@ -603,6 +604,132 @@
     }
   }
 
+  // --- Sign in, required once on each device, with a name and email or with Google. People invited by the Owner
+  // are then asked for their password. Student details stay on the device and fill the admission form.
+  const signinDialog = document.querySelector('#signin-dialog');
+  const PROFILE_KEY = 'sp_student';
+  function readProfile() {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { }
+    return {name:String(p?.name || ''),email:String(p?.email || ''),phone:String(p?.phone || ''),team:Boolean(p?.team)};
+  }
+  function saveProfile(profile) {
+    localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));
+    Object.assign(applicant,profile);
+    showSigninLink();
+    signinDialog.close();
+  }
+  function showSigninLink() {
+    nav.querySelector('.signin-link')?.remove();
+    if (nav.querySelector('.dashboard-link')) return;
+    const p = readProfile(), name = p.team ? '' : p.name.trim().split(/\s+/)[0];
+    nav.insertAdjacentHTML('beforeend','<button class="signin-link" type="button" data-action="signin">' + esc(name ? 'Hi, ' + name.slice(0,14) : 'Sign in') + '</button>');
+  }
+  const GOOGLE_LOGO = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  const signinInput = (label,attributes) => '<div class="field"><label for="signin-' + attributes.name + '">' + label + '</label><input id="signin-' + attributes.name + '" ' +
+    Object.entries(attributes).map(([key,value]) => key + '="' + esc(value) + '"').join(' ') + '></div>';
+  function openSignin(step = 'start',email = '',name = '') {
+    const p = readProfile(), known = Boolean(p.email);
+    const submit = label => '<p class="form-error" role="alert"></p><p class="signin-done" role="status"></p><button class="button button-dark" type="submit">' + label + ' ' + icon('arrow-right') + '</button>';
+    const back = '<button class="text-link" type="button" data-action="signin-back">Use a different email</button>';
+    const [title,note,fields] = {
+      start:['Sign in','Welcome to Skill Point Institute.',
+        signinInput('Full name',{name:'name',autocomplete:'name',maxlength:100,required:''}) +
+        signinInput('Email address',{name:'email',type:'email',autocomplete:'email',maxlength:160,required:''}) + submit('Continue') +
+        '<div class="signin-or">or</div><button class="google-button" type="button" data-action="google">' + GOOGLE_LOGO + ' Continue with Google</button>'],
+      student:['Your details','These fill your admission form for you. They stay on this device until you apply.',
+        signinInput('Full name',{name:'name',autocomplete:'name',maxlength:100,value:p.name,required:''}) +
+        signinInput('WhatsApp number (optional)',{name:'phone',type:'tel',autocomplete:'tel',maxlength:40,value:p.phone}) + submit('Save details') +
+        '<button class="text-link" type="button" data-action="forget-me">Sign out of this device</button>'],
+      team:['Welcome back','Enter your password to see your dashboard.',
+        signinInput('Password',{name:'password',type:'password',autocomplete:'current-password',maxlength:200,required:''}) + submit('Sign in') +
+        '<button class="text-link" type="button" data-action="signin-link">Email me a sign-in link instead</button>' + back]
+    }[step];
+    signinDialog.innerHTML = '<div class="dialog-content"><div class="dialog-top"><div><h2 id="signin-title">' + title + '</h2>' + (email ? '<p>' + esc(email) + '</p>' : '') + '</div>' +
+      (known ? closeButton : '') + '</div><form id="signin-form" data-step="' + step + '" data-email="' + esc(email) + '" data-name="' + esc(name) + '"><p class="signin-note">' + note + '</p>' + fields + '</form></div>';
+    if (!signinDialog.open) signinDialog.showModal();
+    signinDialog.querySelector('input').focus();
+  }
+  async function signinPost(url,body) {
+    const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:window.SP_CONFIG.publishableKey},body:JSON.stringify(body)})
+      .catch(() => { throw new Error('Could not reach the server. Check your internet connection.'); });
+    return {status:response.status,ok:response.ok,data:await response.json().catch(() => ({}))};
+  }
+  function saveSession(s) {
+    localStorage.setItem('sp_last_active',String(Date.now()));
+    localStorage.setItem('sp_session',JSON.stringify({access_token:s.access_token,refresh_token:s.refresh_token || '',
+      expires_at:Number(s.expires_at) || Math.floor(Date.now() / 1000) + (Number(s.expires_in) || 3600)}));
+  }
+  const signinError = message => { const el = signinDialog.querySelector('.form-error'); if (el) el.textContent = message; };
+  async function startGoogle(button) {
+    const {supabaseUrl,publishableKey} = window.SP_CONFIG;
+    button.disabled = true;
+    signinError('');
+    const settings = await fetch(supabaseUrl + '/auth/v1/settings',{headers:{apikey:publishableKey}}).then(r => r.json()).catch(() => null);
+    if (!settings?.external?.google) {
+      signinError(settings ? 'Google sign-in is not ready yet. Please use your name and email.' : 'Could not reach the server. Check your internet connection.');
+      button.disabled = false;
+      return;
+    }
+    sessionStorage.setItem('sp_google','1');
+    location.href = supabaseUrl + '/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+  }
+  // Google sends people back with the sign-in in the address. It counts only if this tab asked for it.
+  async function finishGoogle(params) {
+    const token = params.get('access_token');
+    if (!token) return 'Google sign-in was not completed. Please try again.';
+    const {supabaseUrl,publishableKey} = window.SP_CONFIG;
+    const user = await fetch(supabaseUrl + '/auth/v1/user',{headers:{apikey:publishableKey,Authorization:'Bearer ' + token}}).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!user?.email) return 'Google sign-in was not completed. Please try again.';
+    saveSession(Object.fromEntries(params));
+    await showDashboardLink();
+    const team = Boolean(nav.querySelector('.dashboard-link'));
+    // Students need no dashboard session; their name and email are enough.
+    if (!team) ['sp_session','sp_last_active'].forEach(key => localStorage.removeItem(key));
+    saveProfile({...readProfile(),name:String(user.user_metadata?.full_name || user.user_metadata?.name || ''),email:user.email,team});
+    return '';
+  }
+  async function submitSignin(form) {
+    const {supabaseUrl,apiBase} = window.SP_CONFIG, {step} = form.dataset;
+    const button = form.querySelector('[type="submit"]'), error = form.querySelector('.form-error');
+    if (form.elements.name && form.elements.name.value.trim().length < 2) { error.textContent = 'Please enter your name.'; return; }
+    if (step === 'student') {
+      const name = form.elements.name.value.trim();
+      saveProfile({name,email:form.dataset.email,phone:form.elements.phone.value.trim()});
+      return;
+    }
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      if (step === 'start') {
+        const name = form.elements.name.value.trim(), email = form.elements.email.value.trim();
+        // If the server cannot answer, the visitor still gets in as a student.
+        const check = await signinPost(apiBase + '/api/access/check',{email}).catch(() => null);
+        if (check?.data.team) openSignin('team',email,name);
+        else saveProfile({name,email,phone:''});
+        return;
+      }
+      const email = form.dataset.email, login = {email,password:form.elements.password.value};
+      // The person's own password first, then the website password: the same order as the dashboard.
+      let result = await signinPost(supabaseUrl + '/auth/v1/token?grant_type=password',login);
+      if (result.status === 400) result = await signinPost(apiBase + '/api/access/login',login);
+      if (!result.ok) throw new Error(result.data.error || result.data.msg || 'Could not sign in. Please try again.');
+      saveSession(result.data);
+      await showDashboardLink();
+      saveProfile({...readProfile(),name:form.dataset.name || readProfile().name,email,team:true});
+    } catch (e) { error.textContent = e.message; }
+    finally { button.disabled = false; }
+  }
+  async function emailSigninLink(button) {
+    const form = button.form, error = form.querySelector('.form-error'), done = form.querySelector('.signin-done');
+    button.disabled = true;
+    error.textContent = done.textContent = '';
+    try {
+      const result = await signinPost(window.SP_CONFIG.supabaseUrl + '/auth/v1/otp?redirect_to=' + encodeURIComponent(new URL('admin.html',location.href).href),{email:form.dataset.email,create_user:false});
+      if (!result.ok) throw new Error(result.data.msg || 'The email could not be sent. Please try again in a minute.');
+      done.textContent = 'Check your email and open the link. It takes you to your dashboard.';
+    } catch (e) { error.textContent = e.message; button.disabled = false; }
+  }
   document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
   document.querySelector('#footer-contact').innerHTML =
     '<a href="' + esc(phoneUrl) + '">' + icon('phone') + ' ' + esc(contact.phone) + '</a>' +
@@ -623,6 +750,16 @@
       el.setAttribute('aria-expanded',String(open));
       el.setAttribute('aria-label',open ? 'Close navigation' : 'Open navigation');
     } else if (el.dataset.action === 'apply') openAdmission();
+    else if (el.dataset.action === 'signin') { const p = readProfile(); openSignin(p.team ? 'team' : p.email ? 'student' : 'start',p.email); }
+    else if (el.dataset.action === 'google') startGoogle(el);
+    else if (el.dataset.action === 'signin-back') openSignin();
+    else if (el.dataset.action === 'signin-link') emailSigninLink(el);
+    else if (el.dataset.action === 'forget-me') {
+      localStorage.removeItem(PROFILE_KEY);
+      Object.assign(applicant,readProfile());
+      showSigninLink();
+      openSignin();
+    }
     else if (el.dataset.action === 'clear-filters') {
       ['course-search','shift-filter','instructor-filter'].forEach(id => { document.querySelector('#' + id).value = ''; });
       setFilter('category-filter','');
@@ -668,7 +805,11 @@
   });
   document.addEventListener('submit', event => {
     if (event.target.id === 'admission-form') { event.preventDefault(); submitAdmission(event.target); }
+    if (event.target.id === 'signin-form') { event.preventDefault(); submitSignin(event.target); }
   });
+  // Signing in is required, so the Escape key does not get past it.
+  signinDialog.addEventListener('cancel',event => { if (!readProfile().email) event.preventDefault(); });
+  signinDialog.addEventListener('close',() => { if (!readProfile().email && !nav.querySelector('.dashboard-link')) openSignin(); });
   [courseDialog,admissionDialog].forEach(dialog => {
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
@@ -681,7 +822,18 @@
   document.body.classList.toggle('admissions-closed',!site.admissionsOpen);
   document.body.insertAdjacentHTML('beforeend','<a class="chat-button" href="' + esc(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Message us on WhatsApp">' +
     icon('chat') + '<span>WhatsApp</span></a>');
+  const returned = new URLSearchParams(location.hash.slice(1));
+  const fromGoogle = (returned.has('access_token') || returned.has('error')) && sessionStorage.getItem('sp_google');
+  sessionStorage.removeItem('sp_google');
+  if (fromGoogle) history.replaceState(null,'',location.pathname);
   renderRoute();
-  showDashboardLink();
+  showSigninLink();
+  (fromGoogle ? finishGoogle(returned) : showDashboardLink()).then(problem => {
+    showSigninLink();
+    if (nav.querySelector('.dashboard-link') || readProfile().email) return;
+    document.querySelector('dialog[open]')?.close();
+    openSignin();
+    if (problem) signinError(problem);
+  });
 })();
 

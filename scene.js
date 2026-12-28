@@ -35,7 +35,7 @@
       '<div class="sc-stage"><div class="sc-pin"><div class="container sc-in"><div class="sc-notes">' +
       steps.map(([id,title,text,typed]) => '<article class="sc-note"><h3>' + title + '</h3><p>' + text + '</p><pre aria-hidden="true">' + code(typed) + '</pre>' +
         (hasCourse(id) ? '<button class="text-link" type="button" data-course="' + id + '">See this course ' + arrow + '</button>' : '') + '</article>').join('') +
-      '</div><div class="sc-win" aria-hidden="true"><div class="sc-bar">rafiq-works.example</div><div class="sc-page">' +
+      '</div><div class="sc-win" aria-hidden="true"><div class="sc-bar"><span>rafiq-works.example</span><b class="sc-by"></b></div><div class="sc-page">' +
       '<div class="sc-layer sc-raw">' + fix('h4','Rafiq motor cycle work\'s','Rafiq Motorcycle Works') + fix('p','We are doing repairing of all bikes','We repair every motorcycle') +
       fix('p','Come fast your bike will ready in same day','Bring it before noon, ride it home the same day') + '</div>' +
       '<div class="sc-layer sc-poster">' + wheel + '<b>Rafiq<br>Motorcycle<br>Works</b><p>Bring it before noon, ride it home the same day</p></div>' +
@@ -51,17 +51,22 @@
     if (!root) return;
     const one = s => root.querySelector(s), all = s => [...root.querySelectorAll(s)];
     const stage = one('.sc-stage'), pin = one('.sc-pin'), poster = one('.sc-poster'), site = one('.sc-site'), scan = one('.sc-scan');
-    const phone = one('.sc-phone'), tap = one('.sc-phone>span'), total = one('.sc-total');
+    const phone = one('.sc-phone'), tap = one('.sc-phone>span'), total = one('.sc-total'), by = one('.sc-by');
     const notes = all('.sc-note'), fixes = all('.sc-fix'), asks = all('.sc-ask'), nums = all('.sc-num'), wheels = all('.sc-wheel'), rows = all('.sc-bill>div');
     const codes = notes.map(note => note.querySelector('pre'));
     const calm = matchMedia('(prefers-reduced-motion:reduce)');
     const wipe = (el,k) => { el.style.clipPath = 'inset(0 0 ' + (1 - k) * 100 + '% 0)'; el.style.visibility = k ? 'visible' : 'hidden'; };
     const work = (p,i) => { const [a,b] = windows[i]; return range(p,a + (b - a) * .1,a + (b - a) * .74); };
     function draw(p) {
+      // The WhatsApp button would sit on the page's total, so it steps aside while the scene plays.
+      stage.classList.toggle('sc-on',p > 0 && p < 1);
+      const now = steps[Math.max(0,windows.findIndex(([,b]) => p < b || b === 1))][1];
+      if (by.textContent !== now) by.textContent = now;
       notes.forEach((note,i) => {
         const [a,b] = windows[i], w = b - a;
         const shown = (i ? range(p,a,a + w * .1) : 1) * (i < 4 ? 1 - range(p,b - w * .08,b) : 1);
         note.style.opacity = shown;
+        note.style.setProperty('--in',i ? settle(range(p,a,a + w * .14)) : 1);
         note.style.visibility = shown ? 'visible' : 'hidden';
         const text = steps[i][3].slice(0,Math.round(steps[i][3].length * range(p,a + w * .08,a + w * .7)));
         if (codes[i].textContent !== text) codes[i].textContent = text;
